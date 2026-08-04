@@ -52,8 +52,21 @@ Request is a core Fastify object containing the following fields:
 - `ips` - An array of IP addresses from `X-Forwarded-For`.
 - `host` - The host of the incoming request.
 - `hostname` - The hostname parsed from `request.host`.
-- `port` - The port parsed from `request.host`.
-- `protocol` - The protocol of the incoming request (`https` or `http`).
+- `port` - The port parsed from `request.host`, which may refer to the port the
+  server is listening on.
+- `protocol` - The protocol of the incoming request (`https` or `http`). This
+  value comes from `socket.encrypted` (or `X-Forwarded-Proto` when
+  [`trustProxy`](./Server.md#factory-trust-proxy) is enabled).
+
+> ⚠️ Security:
+> `request.ip`, `request.ips`, `request.host`, `request.hostname`,
+> `request.port`, and `request.protocol` come from request metadata
+> (socket and/or forwarding headers) and should be treated as untrusted input.
+> Fastify does not perform security validation for business logic.
+> If these values are used in security-sensitive decisions, they must
+> be validated explicitly (for example: trusted proxy configuration,
+> allow-lists, strict parsing, and normalization).
+
 - `method` - The method of the incoming request.
 - `url` - The raw request target of the incoming request.
 - `originalUrl` - The original URL of the incoming request.

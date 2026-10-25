@@ -117,6 +117,10 @@ fastify.post('/:params', options, function (request, reply) {
 > them. Prefer [`@fastify/static`](https://github.com/fastify/fastify-static)
 > (or `reply.sendFile`) when serving files from a root directory.
 >
+> `request.url` is the raw request target, not percent-decoded or
+> normalized, so it can differ from the matched route (`/%61dmin` is
+> routed to `/admin`). Use `request.routeOptions.url` for authorization.
+>
 > `request.ip`, `request.ips`, `request.host`, `request.hostname`,
 > `request.port`, and `request.protocol` come from request metadata
 > (socket and/or forwarding headers) and should also be treated as
@@ -199,7 +203,9 @@ The method of the incoming request.
 
 ##### .url
 
-The URL of the incoming request.
+The raw request target of the incoming request. It is not percent-decoded
+or normalized and may differ from the matched route; see
+[`request.routeOptions.url`](#routeoptions).
 
 ##### .routeOptions
 

@@ -77,7 +77,7 @@ test('throws when route with empty url in shorthand declaration', async t => {
 })
 
 test('throws when route-level error handler is not a function', t => {
-  t.plan(1)
+  t.plan(2)
 
   const fastify = Fastify()
 
@@ -91,8 +91,46 @@ test('throws when route-level error handler is not a function', t => {
       errorHandler: 'teapot'
     })
   } catch (err) {
+    t.assert.strictEqual(err.code, 'FST_ERR_ROUTE_ERROR_HANDLER_NOT_FN')
     t.assert.strictEqual(err.message, 'Error Handler for GET:/tea route, if defined, must be a function')
   }
+})
+
+test('reports missing and invalid route handlers', t => {
+  t.plan(4)
+
+  const fastify = Fastify()
+  const expectedError = {
+    code: 'FST_ERR_ROUTE_HANDLER_NOT_FN',
+    message: 'Handler for GET:/tea route must be a function'
+  }
+
+  t.assert.throws(() => fastify.route({
+    method: 'GET',
+    url: '/tea',
+    handler: 'teapot'
+  }), expectedError)
+  t.assert.throws(() => fastify.get('/tea', { handler: 'teapot' }), expectedError)
+  t.assert.throws(() => fastify.get('/tea', {}, 'teapot'), expectedError)
+  t.assert.throws(() => fastify.get('/tea'), { code: 'FST_ERR_ROUTE_MISSING_HANDLER' })
+})
+
+test('validates the handler after onRoute hooks can replace it', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onRoute', routeOptions => {
+    if (routeOptions.handler === 'teapot') {
+      routeOptions.handler = async () => 'tea'
+    }
+  })
+  fastify.get('/tea', { handler: 'teapot' })
+
+  const res = await fastify.inject('/tea')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.strictEqual(res.payload, 'tea')
 })
 
 test('route child logger factory overrides default child logger factory', async t => {

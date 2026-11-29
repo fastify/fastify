@@ -2325,3 +2325,139 @@ test('setSchemaController: custom validator instance should not mutate headers s
 
   await fastify.ready()
 })
+
+test('setSchemaController: validatorOptions.onCreate is isolated per encapsulated plugin', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async function pluginA (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        onCreate: (ajv) => {
+          ajv.addFormat('fmt-a', (v) => v === 'a')
+        }
+      }
+    })
+
+    instance.get('/a', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'fmt-a' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  fastify.register(async function pluginB (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        onCreate: (ajv) => {
+          ajv.addFormat('fmt-b', (v) => v === 'b')
+        }
+      }
+    })
+
+    instance.get('/b', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'fmt-b' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=a' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=b' })).statusCode, 400)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=b' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=a' })).statusCode, 400)
+})
+
+test('setSchemaController: validatorOptions.plugins is isolated per encapsulated plugin', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async function pluginA (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: [
+          (ajv) => ajv.addFormat('plugin-a', (v) => v === 'a')
+        ]
+      }
+    })
+
+    instance.get('/a', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'plugin-a' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  fastify.register(async function pluginB (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: [
+          (ajv) => ajv.addFormat('plugin-b', (v) => v === 'b')
+        ]
+      }
+    })
+
+    instance.get('/b', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'plugin-b' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=a' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=b' })).statusCode, 400)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=b' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=a' })).statusCode, 400)
+})
+
+test('setSchemaController: validatorOptions.plugins is applied after the root context built a validator with the defaults', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/root', {
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: { v: { type: 'string' } },
+        required: ['v']
+      }
+    }
+  }, () => 'ok')
+
+  fastify.register(async function plugin (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: [
+          (ajv) => ajv.addFormat('plugin-only', (v) => v === 'ok')
+        ]
+      }
+    })
+
+    instance.get('/plugin', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'plugin-only' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/root?v=x' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/plugin?v=ok' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/plugin?v=ko' })).statusCode, 400)
+})

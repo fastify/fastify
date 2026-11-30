@@ -63,7 +63,7 @@ function getResponseSchema () {
 }
 
 test('Reply#compileSerializationSchema', async t => {
-  t.plan(6)
+  t.plan(7)
 
   await t.test('Should return a serialization function', async t => {
     const fastify = Fastify()
@@ -250,6 +250,37 @@ test('Reply#compileSerializationSchema', async t => {
     })
 
     t.assert.strictEqual(fromCache, first)
+  })
+
+  await t.test('Should return the oldest remaining serialize fn once the cache evicts', async t => {
+    const fastify = Fastify()
+    const fns = []
+    let fromCache
+
+    t.plan(1)
+
+    const schemaObj = getDefaultSchema()
+
+    const custom = ({ httpStatus }) => {
+      return input => JSON.stringify({ httpStatus, ...input })
+    }
+
+    fastify.get('/', { serializerCompiler: custom }, (req, reply) => {
+      for (let i = 0; i < 101; i++) {
+        fns.push(reply.compileSerializationSchema(schemaObj, String(i), 'application/json'))
+      }
+
+      fromCache = reply.getSerializationFunction(schemaObj)
+
+      reply.send({ hello: 'world' })
+    })
+
+    await fastify.inject({
+      path: '/',
+      method: 'GET'
+    })
+
+    t.assert.strictEqual(fromCache, fns[1])
   })
 
   await t.test('Should compile the schema once with the default compiler', async t => {

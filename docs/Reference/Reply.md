@@ -425,6 +425,22 @@ fastify.get('/streams', function (request, reply) {
 })
 ```
 
+The `Response` headers are copied onto the reply, except for the hop-by-hop
+headers `connection`, `keep-alive`, `proxy-connection`, `te`,
+`transfer-encoding` and `upgrade`, which only describe the connection the
+`Response` came from. When the `Response` has a body and a `content-encoding`
+other than `identity`, its `content-length` is not copied either, and Node.js
+frames the body itself.
+
+> ⚠ Warning:
+> `fetch()` decodes compressed upstream bodies but keeps the upstream
+> `content-encoding` header. Before forwarding a `fetch()` result, remove that
+> header (the headers of a `fetch()` result are immutable, so wrap its body in
+> a new `Response`), or request the upstream with `accept-encoding: identity`,
+> so the client does not try to decode a body that is already decoded.
+> Forwarding an upstream response is the application's responsibility; see the
+> [threat model](../../SECURITY.md#threat-model).
+
 
 ###### Errors
 <a id="errors"></a>

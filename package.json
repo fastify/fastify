@@ -180,7 +180,7 @@
     "ajv-formats": "^3.0.1",
     "ajv-i18n": "^4.2.0",
     "ajv-merge-patch": "^5.0.1",
-    "autocannon": "^8.0.0",
+    "autocannon": "^9.0.0",
     "borp": "^1.0.0",
     "branch-comparer": "^1.1.0",
     "concurrently": "^10.0.0",

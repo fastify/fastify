@@ -391,6 +391,12 @@ test('pluginTimeout should be parsed correctly', t => {
   t.assert.strictEqual(withInvalidTimeout.initialConfig.pluginTimeout, 10000)
 })
 
+test('pluginTimeout rejects values above the Node.js timer limit', t => {
+  t.plan(2)
+  t.assert.throws(() => Fastify({ pluginTimeout: 2147483648 }), { code: 'FST_ERR_INIT_OPTS_INVALID' })
+  t.assert.strictEqual(Fastify({ pluginTimeout: 2147483647 }).initialConfig.pluginTimeout, 2147483647)
+})
+
 test('Should not mutate the options object outside Fastify', async t => {
   const options = Object.freeze({})
 

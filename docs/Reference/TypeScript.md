@@ -966,7 +966,7 @@ Constraints: `string | Buffer`
 #### Fastify
 
 ##### fastify< [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [Logger][LoggerGeneric]>(opts?: [FastifyServerOptions][FastifyServerOptions]): [FastifyInstance][FastifyInstance]
-[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L19)
+[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L256)
 
 The main Fastify API method. By default creates an HTTP server. Utilizing
 discriminant unions and overload methods, the type system will automatically
@@ -1098,13 +1098,13 @@ server.get('/', async (request, reply) => {
 ---
 
 ##### fastify.HTTPMethods
-[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L8)
+[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L20)
 
 Union type of: `'DELETE' | 'GET' | 'HEAD' | 'PATCH' | 'POST' | 'PUT' |
 'OPTIONS'`
 
 ##### fastify.RawServerBase
-[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L13)
+[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L25)
 
 Dependent on `@types/node` modules `http`, `https`, `http2`
 
@@ -1112,7 +1112,7 @@ Union type of: `http.Server | https.Server | http2.Http2Server |
 http2.Http2SecureServer`
 
 ##### fastify.RawServerDefault
-[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L18)
+[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L30)
 
 Dependent on `@types/node` modules `http`
 
@@ -1122,7 +1122,7 @@ Type alias for `http.Server`
 
 ##### fastify.FastifyServerOptions< [RawServer][RawServerGeneric], [Logger][LoggerGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L29)
+[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L123)
 
 An interface of properties used in the instantiation of the Fastify server. Is
 used in the main [`fastify()`][Fastify] method. The `RawServer` and `Logger`
@@ -1133,7 +1133,7 @@ instantiating a Fastify server with TypeScript.
 
 ##### fastify.FastifyInstance< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RequestGeneric][FastifyRequestGenericInterface], [Logger][LoggerGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/instance.d.ts#L16)
+[src](https://github.com/fastify/fastify/blob/main/types/instance.d.ts#L120)
 
 Interface that represents the Fastify server object. This is the returned server
 instance from the [`fastify()`][Fastify] method. This type is an interface so it
@@ -1155,7 +1155,7 @@ details on this interface.
 #### Request
 
 ##### fastify.FastifyRequest< [RequestGeneric][FastifyRequestGenericInterface], [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric]>
-[src](https://github.com/fastify/fastify/blob/main/types/request.d.ts#L15)
+[src](https://github.com/fastify/fastify/blob/main/types/request.d.ts#L43)
 
 This interface contains properties of Fastify request object. The properties
 added here disregard what kind of request object (http vs http2) and disregard
@@ -1201,7 +1201,7 @@ server.get('/typedRequest', async (request: CustomRequest, reply: FastifyReply) 
 ```
 
 ##### fastify.RequestGenericInterface
-[src](https://github.com/fastify/fastify/blob/main/types/request.d.ts#L4)
+[src](https://github.com/fastify/fastify/blob/main/types/request.d.ts#L11)
 
 Fastify request objects have four dynamic properties: `body`, `params`, `query`,
 and `headers`. Their respective types are assignable through this interface. It
@@ -1231,7 +1231,7 @@ If you want to see a detailed example of using this interface check out the
 Learn by Example section: [JSON Schema](#json-schema).
 
 ##### fastify.RawRequestDefaultExpression\<[RawServer][RawServerGeneric]\>
-[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L23)
+[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L35)
 
 Dependent on `@types/node` modules `http`, `https`, `http2`
 
@@ -1255,7 +1255,7 @@ RawRequestDefaultExpression<http2.Http2Server> // -> http2.Http2ServerRequest
 #### Reply
 
 ##### fastify.FastifyReply<[RequestGeneric][FastifyRequestGenericInterface], [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [ContextConfig][ContextConfigGeneric]>
-[src](https://github.com/fastify/fastify/blob/main/types/reply.d.ts#L32)
+[src](https://github.com/fastify/fastify/blob/main/types/reply.d.ts#L33)
 
 This interface contains the custom properties that Fastify adds to the standard
 Node.js reply object. The properties added here disregard what kind of reply
@@ -1291,7 +1291,7 @@ declare module 'fastify' {
 ```
 
 ##### fastify.RawReplyDefaultExpression< [RawServer][RawServerGeneric]>
-[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L27)
+[src](https://github.com/fastify/fastify/blob/main/types/utils.d.ts#L44)
 
 Dependent on `@types/node` modules `http`, `https`, `http2`
 
@@ -1323,19 +1323,19 @@ module. Additionally, there is a guide to creating plugins with TypeScript and
 Fastify available in the Learn by Example, [Plugins](#plugins) section.
 
 ##### fastify.FastifyPluginCallback< [Options][FastifyPluginOptions]>
-[src](https://github.com/fastify/fastify/blob/main/types/plugin.d.ts#L9)
+[src](https://github.com/fastify/fastify/blob/main/types/plugin.d.ts#L13)
 
 Interface method definition used within the
 [`fastify.register()`][FastifyRegister] method.
 
 ##### fastify.FastifyPluginAsync< [Options][FastifyPluginOptions]>
-[src](https://github.com/fastify/fastify/blob/main/types/plugin.d.ts#L20)
+[src](https://github.com/fastify/fastify/blob/main/types/plugin.d.ts#L30)
 
 Interface method definition used within the
 [`fastify.register()`][FastifyRegister] method.
 
 ##### fastify.FastifyPluginOptions
-[src](https://github.com/fastify/fastify/blob/main/types/plugin.d.ts#L31)
+[src](https://github.com/fastify/fastify/blob/main/types/plugin.d.ts#L6)
 
 A loosely typed object used to constrain the `options` parameter of
 [`fastify.register()`][FastifyRegister] to an object. When creating a plugin,
@@ -1347,9 +1347,9 @@ extends FastifyPluginOptions`) so they can be passed to the register method.
 #### Register
 
 ##### fastify.FastifyRegister(plugin: [FastifyPluginCallback][FastifyPluginCallback], opts: [FastifyRegisterOptions][FastifyRegisterOptions])
-[src](https://github.com/fastify/fastify/blob/main/types/register.d.ts#L9)
+[src](https://github.com/fastify/fastify/blob/main/types/register.d.ts#L34)
 ##### fastify.FastifyRegister(plugin: [FastifyPluginAsync][FastifyPluginAsync], opts: [FastifyRegisterOptions][FastifyRegisterOptions])
-[src](https://github.com/fastify/fastify/blob/main/types/register.d.ts#L9)
+[src](https://github.com/fastify/fastify/blob/main/types/register.d.ts#L50)
 
 This type interface specifies the type for the
 [`fastify.register()`](./Server.md#register) method. The type interface returns
@@ -1378,7 +1378,7 @@ See the Learn By Example, [Plugins](#plugins) section for more detailed examples
 of creating TypeScript plugins in Fastify.
 
 ##### fastify.FastifyRegisterOptions
-[src](https://github.com/fastify/fastify/blob/main/types/register.d.ts#L16)
+[src](https://github.com/fastify/fastify/blob/main/types/register.d.ts#L13)
 
 This type is the intersection of the `Options` generic and a non-exported
 interface `RegisterOptions` that specifies two optional properties: `prefix:
@@ -1394,7 +1394,7 @@ example for more details on specifying a custom logger.
 
 ##### fastify.FastifyLoggerOptions< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/logger.d.ts#L17)
+[src](https://github.com/fastify/fastify/blob/main/types/logger.d.ts#L38)
 
 An interface definition for the internal Fastify logger. It is emulative of the
 [Pino.js](https://getpino.io/#/) logger. When enabled through server options,
@@ -1402,7 +1402,7 @@ use it following the general [logger](./Logging.md) documentation.
 
 ##### fastify.FastifyLogFn
 
-[src](https://github.com/fastify/fastify/blob/main/types/logger.d.ts#L7)
+[src](https://github.com/fastify/fastify/blob/main/types/logger.d.ts#L12)
 
 An overload function interface that implements the two ways Fastify calls log
 methods. This interface is passed to all associated log level properties on the
@@ -1410,7 +1410,7 @@ FastifyLoggerOptions object.
 
 ##### fastify.LogLevel
 
-[src](https://github.com/fastify/fastify/blob/main/types/logger.d.ts#L12)
+[src](https://github.com/fastify/fastify/blob/main/types/logger.d.ts#L13)
 
 Union type of: `'info' | 'error' | 'debug' | 'fatal' | 'warn' | 'trace'`
 
@@ -1424,7 +1424,7 @@ types defined in this section are used under-the-hood by the Fastify instance
 
 ##### fastify.RouteHandlerMethod< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L105)
+[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L131)
 
 A type declaration for the route handler methods. Has two arguments, `request`
 and `reply` which are typed by `FastifyRequest` and `FastifyReply` respectively.
@@ -1434,7 +1434,7 @@ handlers respectively.
 
 ##### fastify.RouteOptions< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L78)
+[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L200)
 
 An interface that extends RouteShorthandOptions and adds the following three
 required properties:
@@ -1446,14 +1446,14 @@ required properties:
 
 ##### fastify.RouteShorthandMethod< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#12)
+[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L168)
 
 An overloaded function interface for three kinds of shorthand route methods to
 be used in conjunction with the `.get/.post/.etc` methods.
 
 ##### fastify.RouteShorthandOptions< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#55)
+[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L52)
 
 An interface that covers all of the base options for a route. Each property on
 this interface is optional, and it serves as the base for the RouteOptions and
@@ -1461,7 +1461,7 @@ RouteShorthandOptionsWithHandler interfaces.
 
 ##### fastify.RouteShorthandOptionsWithHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#93)
+[src](https://github.com/fastify/fastify/blob/main/types/route.d.ts#L150)
 
 This interface adds a single, required property to the RouteShorthandOptions
 interface `handler` which is of type RouteHandlerMethod
@@ -1476,21 +1476,21 @@ A generic type that is either a `string` or `Buffer`
 
 ##### fastify.FastifyBodyParser< [RawBody][RawBodyGeneric], [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L7)
+[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L12)
 
 A function type definition for specifying a body parser method. Use the
 `RawBody` generic to specify the type of the body being parsed.
 
 ##### fastify.FastifyContentTypeParser< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L17)
+[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L32)
 
 A function type definition for specifying a body parser method. Content is typed
 via the `RawRequest` generic.
 
 ##### fastify.AddContentTypeParser< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric]>
 
-[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L46)
+[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L51)
 
 An overloaded interface function definition for the `addContentTypeParser`
 method. If `parseAs` is passed to the `opts` parameter, the definition uses
@@ -1499,7 +1499,7 @@ method. If `parseAs` is passed to the `opts` parameter, the definition uses
 
 ##### fastify.hasContentTypeParser
 
-[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L63)
+[src](https://github.com/fastify/fastify/blob/main/types/content-type-parser.d.ts#L82)
 
 A method for checking the existence of a type parser of a certain content type
 
@@ -1509,7 +1509,7 @@ A method for checking the existence of a type parser of a certain content type
 
 ##### fastify.FastifyError
 
-[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L179)
+[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L37)
 
 FastifyError is a custom error object that includes status code and validation
 results.
@@ -1519,7 +1519,7 @@ properties: `statusCode: number` and `validation: FastifySchemaValidationError[]
 
 ##### fastify.FastifySchemaValidationError
 
-[src](https://github.com/fastify/fastify/blob/main/fastify.d.ts#L184)
+[src](https://github.com/fastify/fastify/blob/main/types/schema.d.ts#L27)
 
 The route validation internally relies upon Ajv, which is a high-performance
 JSON schema validator.
@@ -1532,7 +1532,7 @@ This interface is passed to instance of FastifyError.
 
 ##### fastify.onRequestHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L17)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L29)
 
 `onRequest` is the first hook to be executed in the request lifecycle. There was
 no previous hook, the next hook will be `preParsing`.
@@ -1542,7 +1542,7 @@ body parsing happens before the `preHandler` hook.
 
 ##### fastify.preParsingHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L35)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L92)
 
 `preParsing` is the second hook to be executed in the request lifecycle. The
 previous hook was `onRequest`, the next hook will be `preValidation`.
@@ -1557,21 +1557,21 @@ received chunk.
 
 ##### fastify.preValidationHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L53)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L156)
 
 `preValidation` is the third hook to be executed in the request lifecycle. The
 previous hook was `preParsing`, the next hook will be `preHandler`.
 
 ##### fastify.preHandlerHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L70)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L218)
 
 `preHandler` is the fourth hook to be executed in the request lifecycle. The
 previous hook was `preValidation`, the next hook will be `preSerialization`.
 
 ##### fastify.preSerializationHookHandler< PreSerializationPayload, [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], payload: PreSerializationPayload, done: (err: [FastifyError][FastifyError] | null, res?: unknown) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L94)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L288)
 
 `preSerialization` is the fifth hook to be executed in the request lifecycle.
 The previous hook was `preHandler`, the next hook will be `onSend`.
@@ -1582,7 +1582,7 @@ The previous hook was `preHandler`, the next hook will be `onSend`.
 
 ##### fastify.onSendHookHandler< OnSendPayload, [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], payload: OnSendPayload, done: (err: [FastifyError][FastifyError] | null, res?: unknown) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L114)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L356)
 
 You can change the payload with the `onSend` hook. It is the sixth hook to be
 executed in the request lifecycle. The previous hook was `preSerialization`, the
@@ -1594,7 +1594,7 @@ next hook will be `onResponse`.
 
 ##### fastify.onResponseHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L134)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L424)
 
 `onResponse` is the seventh and last hook in the request hook lifecycle. The
 previous hook was `onSend`, there is no next hook.
@@ -1605,7 +1605,7 @@ data to external services, for example to gather statistics.
 
 ##### fastify.onErrorHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(request: [FastifyRequest][FastifyRequest], reply: [FastifyReply][FastifyReply], error: [FastifyError][FastifyError], done: () => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L154)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L552)
 
 This hook is useful if you need to do some custom error logging or add some
 specific header in case of error.
@@ -1620,7 +1620,7 @@ supported.
 
 ##### fastify.onRouteHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [RequestGeneric][FastifyRequestGenericInterface], [ContextConfig][ContextConfigGeneric]>(opts: [RouteOptions][RouteOptions] & \{ path: string; prefix: string }): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L174)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L743)
 
 Triggered when a new route is registered. Listeners are passed a routeOptions
 object as the sole parameter. The interface is synchronous, and, as such, the
@@ -1628,7 +1628,7 @@ listener does not get passed a callback
 
 ##### fastify.onRegisterHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [Logger][LoggerGeneric]>(instance: [FastifyInstance][FastifyInstance], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L191)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L765)
 
 Triggered when a new plugin is registered and a new encapsulation context is
 created. The hook will be executed before the registered code.
@@ -1641,7 +1641,7 @@ plugin context is formed, and you want to operate in that specific context.
 
 ##### fastify.onCloseHookHandler< [RawServer][RawServerGeneric], [RawRequest][RawRequestGeneric], [RawReply][RawReplyGeneric], [Logger][LoggerGeneric]>(instance: [FastifyInstance][FastifyInstance], done: (err?: [FastifyError][FastifyError]) => void): Promise\<unknown\> | void
 
-[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L206)
+[src](https://github.com/fastify/fastify/blob/main/types/hooks.d.ts#L838)
 
 Triggered when fastify.close() is invoked to stop the server. It is useful when
 plugins need a "shutdown" event, for example to close an open connection to a

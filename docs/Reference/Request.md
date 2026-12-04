@@ -361,8 +361,10 @@ fastify.addHook('preHandler', async (request) => {
 By calling this function with a provided `schema` or `httpPart`, it returns a
 `validation` function to validate diverse inputs. It returns `undefined` if no
 validation function is found using the provided inputs.
-When a `schema` is given, the function compiled first for that schema is
+When a `schema` is given, the oldest function still cached for that schema is
 returned, regardless of the `httpPart` it was compiled with.
+The cache holds 100 functions per schema, so after that the oldest ones are
+evicted and a later one is returned.
 
 This function has an `errors` property. Errors encountered during the last
 validation are assigned to `errors`.

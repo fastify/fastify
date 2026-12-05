@@ -2461,3 +2461,51 @@ test('setSchemaController: validatorOptions.plugins is applied after the root co
   t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/plugin?v=ok' })).statusCode, 200)
   t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/plugin?v=ko' })).statusCode, 400)
 })
+
+test('setSchemaController: serializerOptions is isolated per encapsulated plugin', async t => {
+  const fastify = Fastify({
+    schemaController: {
+      serializerOptions: { rounding: 'ceil' }
+    }
+  })
+
+  const responseSchema = {
+    schema: {
+      response: {
+        '2xx': { type: 'integer' }
+      }
+    }
+  }
+
+  fastify.get('/root', responseSchema, () => 4.2)
+
+  fastify.register(async function pluginA (instance) {
+    instance.setSchemaController({
+      serializerOptions: { rounding: 'floor' }
+    })
+    instance.get('/a', responseSchema, () => 4.8)
+  })
+
+  fastify.register(async function pluginB (instance) {
+    instance.get('/b', responseSchema, () => 4.2)
+  })
+
+  t.assert.strictEqual((await fastify.inject('/root')).payload, '5')
+  t.assert.strictEqual((await fastify.inject('/a')).payload, '4')
+  t.assert.strictEqual((await fastify.inject('/b')).payload, '5')
+})
+
+test('setSchemaController: serializerOptions is used by reply.serializeInput', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async function plugin (instance) {
+    instance.setSchemaController({
+      serializerOptions: { rounding: 'ceil' }
+    })
+    instance.get('/', (req, reply) => {
+      return reply.serializeInput(4.2, { type: 'integer' })
+    })
+  })
+
+  t.assert.strictEqual((await fastify.inject('/')).payload, '5')
+})

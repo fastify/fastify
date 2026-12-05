@@ -77,6 +77,7 @@ const {
   FST_ERR_QSP_NOT_FN,
   FST_ERR_SCHEMA_CONTROLLER_BUCKET_OPT_NOT_FN,
   FST_ERR_AJV_OPT_REMOVED,
+  FST_ERR_SERIALIZER_OPTS_REMOVED,
   FST_ERR_INSTANCE_ALREADY_STARTED,
   FST_ERR_REOPENED_CLOSE_SERVER,
   FST_ERR_ROUTE_REWRITE_NOT_STR,
@@ -911,6 +912,10 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
 
   if (options.ajv !== undefined) {
     throw new FST_ERR_AJV_OPT_REMOVED()
+  }
+
+  if (options.serializerOpts !== undefined) {
+    throw new FST_ERR_SERIALIZER_OPTS_REMOVED()
   }
 
   if (options.schemaController && options.schemaController.bucket && typeof options.schemaController.bucket !== 'function') {

@@ -30,7 +30,6 @@ describes the properties available in that options object.
   - [`pluginTimeout`](#plugintimeout)
   - [`exposeHeadRoutes`](#exposeheadroutes)
   - [`return503OnClosing`](#return503onclosing)
-  - [`serializerOpts`](#serializeropts)
   - [`http2SessionTimeout`](#http2sessiontimeout)
   - [`frameworkErrors`](#frameworkerrors)
   - [`clientErrorHandler`](#clienterrorhandler)
@@ -695,21 +694,6 @@ stop routing traffic to it.
 When `false`, requests arriving during the closing phase are routed and
 processed normally. They will still receive a `Connection: close` header so that
 clients do not attempt to reuse the connection.
-
-### `serializerOpts`
-<a id="serializer-opts"></a>
-
-Customize the options of the default
-[`fast-json-stringify`](https://github.com/fastify/fast-json-stringify#options)
-instance that serializes the response's payload:
-
-```js
-const fastify = require('fastify')({
-  serializerOpts: {
-    rounding: 'ceil'
-  }
-})
-```
 
 ### `http2SessionTimeout`
 <a id="http2-session-timeout"></a>
@@ -1800,6 +1784,7 @@ This property can be used to fully manage:
 - `bucket`: where the schemas of your application will be stored
 - `compilersFactory`: what module must compile the JSON schemas
 - `validatorOptions`: the options passed to the validator compiler factory
+- `serializerOptions`: the options passed to the serializer compiler factory
 
 It can be useful when your schemas are stored in another data structure that is
 unknown to Fastify.
@@ -1842,6 +1827,28 @@ const fastify = require('fastify')({
 > The top-level `ajv` option has been removed. Fastify throws a
 > [`FST_ERR_AJV_OPT_REMOVED`](./Errors.md#fst_err_ajv_opt_removed) error when
 > it is set. Move its value to `schemaController.validatorOptions`.
+
+##### serializerOptions
+<a id="schema-controller-serializer-options"></a>
+
+Customize the options of the default
+[`fast-json-stringify`](https://github.com/fastify/fast-json-stringify#options)
+instance that serializes the response's payload:
+
+```js
+const fastify = require('fastify')({
+  schemaController: {
+    serializerOptions: {
+      rounding: 'ceil'
+    }
+  }
+})
+```
+
+> ℹ️ Note:
+> The top-level `serializerOpts` option has been removed. Fastify throws a
+> [`FST_ERR_SERIALIZER_OPTS_REMOVED`](./Errors.md#fst_err_serializer_opts_removed)
+> error when it is set. Move its value to `schemaController.serializerOptions`.
 
 ```js
 const fastify = Fastify({
@@ -1905,10 +1912,9 @@ const fastify = Fastify({
        * It may receive as input the schemas of the parent context if some schemas have been added.
        * @param {object} externalSchemas these schemas will be returned by the
        * `bucket.getSchemas()`. Needed to resolve the external references $ref.
-       * @param {object} serializerOptsServerOption the server `serializerOpts`
-       * options to build your compilers accordingly
+       * @param {object} serializerOptions the `schemaController.serializerOptions` options to build your compilers accordingly
        */
-      buildSerializer: function factory (externalSchemas, serializerOptsServerOption) {
+      buildSerializer: function factory (externalSchemas, serializerOptions) {
         // This factory function must return a schema serializer compiler.
         // See [#schema-serializer](./Validation-and-Serialization.md#schema-serializer) for details.
         return function serializerCompiler ({ schema, method, url, httpStatus, contentType }) {

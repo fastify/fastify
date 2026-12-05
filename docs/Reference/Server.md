@@ -1845,6 +1845,10 @@ const fastify = require('fastify')({
 })
 ```
 
+These options are passed as the second argument to
+`compilersFactory.buildSerializer`, so a custom serializer factory receives them
+too.
+
 > ℹ️ Note:
 > The top-level `serializerOpts` option has been removed. Fastify throws a
 > [`FST_ERR_SERIALIZER_OPTS_REMOVED`](./Errors.md#fst_err_serializer_opts_removed)

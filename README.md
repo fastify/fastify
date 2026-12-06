@@ -348,6 +348,13 @@ listed in alphabetical order.
   <https://x.com/manueomm>, <https://www.npmjs.com/~eomm>
 * [__Antonio Tripodi__](https://github.com/Tony133), <https://www.npmjs.com/~tony133>
 
+### Fastify Security team
+
+* [__Matteo Collina__](https://github.com/mcollina),
+  <https://x.com/matteocollina>, <https://www.npmjs.com/~matteo.collina>
+* [__Ulises Gascón__](https://github.com/UlisesGascon),
+  <https://www.npmjs.com/~ulisesgascon>
+
 ### Emeritus Contributors
 Great contributors to a specific area of the Fastify ecosystem will be invited
 to join this group by Lead Maintainers when they decide to step down from the

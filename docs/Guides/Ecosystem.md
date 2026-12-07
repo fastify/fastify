@@ -458,6 +458,9 @@ section.
 - [`jeasx`](https://www.jeasx.dev)
   A flexible server-rendering framework built on Fastify
   that leverages asynchronous JSX to simplify web development.
+- [`openapi-matchers`](https://github.com/josunghoon53/openapi-matchers)
+  Vitest and Jest matchers that check `app.inject()` responses against the
+  OpenAPI document `@fastify/swagger` builds.
 - [`simple-tjscli`](https://github.com/imjuni/simple-tjscli) CLI tool to
   generate JSON Schema from TypeScript interfaces.
 - [`vite-plugin-fastify`](https://github.com/Vanilla-IceCream/vite-plugin-fastify)

@@ -1838,6 +1838,28 @@ const fastify = require('fastify')({
 })
 ```
 
+When an encapsulated context calls `setSchemaController`, it inherits the
+parent's `validatorOptions` if it does not set them. If it sets
+`validatorOptions`, they replace the parent's ones: they are not merged.
+
+```js
+const fastify = require('fastify')({
+  schemaController: {
+    validatorOptions: { customOptions: { coerceTypes: false } }
+  }
+})
+
+fastify.register(async (child) => {
+  // inherits `customOptions: { coerceTypes: false }`
+  child.setSchemaController({ bucket: myBucket })
+})
+
+fastify.register(async (child) => {
+  // replaces the parent's options: `coerceTypes: false` does not apply here
+  child.setSchemaController({ validatorOptions: { plugins: [] } })
+})
+```
+
 > ℹ️ Note:
 > The top-level `ajv` option has been removed. Fastify throws a
 > [`FST_ERR_AJV_OPT_REMOVED`](./Errors.md#fst_err_ajv_opt_removed) error when

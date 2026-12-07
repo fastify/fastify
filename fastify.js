@@ -850,6 +850,7 @@ function fastify (serverOptions) {
         } else {
           const err = new FST_ERR_ROUTE_REWRITE_NOT_STR(req.url, typeof url)
           req.destroy(err)
+          return
         }
       }
       router.routing(req, res, buildAsyncConstraintCallback(isAsync, req, res))

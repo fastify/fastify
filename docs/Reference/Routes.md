@@ -117,9 +117,10 @@ fastify.route(options)
   `fastify(options)`. Defaults to `1048576` (1 MiB).
 * `handlerTimeout`: maximum number of milliseconds for the route's full
   lifecycle. Overrides the server-level
-  [`handlerTimeout`](./Server.md#factory-handler-timeout). Must be a positive
-  integer. When the timeout fires, `request.signal` is aborted and a 503 error
-  is sent through the error handler (which can be customized per-route).
+  [`handlerTimeout`](./Server.md#factory-handler-timeout). Must be an integer
+  between `1` and `2147483647`, the longest delay a Node.js timer supports.
+  When the timeout fires, `request.signal` is aborted and a 503 error is sent
+  through the error handler (which can be customized per-route).
 * `logLevel`: set log level for this route. See below.
 * `logSerializers`: set serializers to log for this route.
 * `config`: object used to store custom configuration.
@@ -256,6 +257,14 @@ Fastify supports both static and dynamic URLs.
 To register a **parametric** path, use a *colon* before the parameter name. For
 **wildcard**, use a *star*. Static routes are always checked before parametric
 and wildcard routes.
+
+Because non-static requests fall through to dynamic routes when no static route
+matches, root-level parametric routes (such as `/:param`) or wildcard routes
+(such as `/*`) will match automatic browser requests like `/favicon.ico`. When
+unhandled, this can trigger route validation or application handlers
+unexpectedly. To prevent this, register an explicit static route (such as
+returning a `204` status code), or use a plugin such as
+[`fastify-no-icon`](https://github.com/jsumners/fastify-no-icon).
 
 ```js
 // parametric

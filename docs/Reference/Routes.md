@@ -124,7 +124,7 @@ fastify.route(options)
 * `logLevel`: set log level for this route. See below.
 * `logSerializers`: set serializers to log for this route.
 * `config`: object used to store custom configuration.
-* `version`: a [semver](https://semver.org/) compatible string that defined the
+* `version`: a [semver](https://semver.org/) compatible string that defines the
   version of the endpoint. [Example](#version-constraints).
 * `constraints`: defines route restrictions based on request properties or
   values, enabling customized matching using
@@ -298,7 +298,7 @@ fastify.get('/example/:file(^\\d+).png', function (request, reply) {
 })
 ```
 
-It is possible to define more than one parameter within the same couple of slash
+It is possible to define more than one parameter within the same couple of slashes
 ("/"). Such as:
 ```js
 fastify.get('/example/near/:lat-:lng/radius/:r', function (request, reply) {
@@ -662,7 +662,7 @@ should be executed.
 #### Version Constraints
 
 You can provide a `version` key in the `constraints` option to a route.
-Versioned routes allows multiple handlers to be declared for the same HTTP
+Versioned routes allow multiple handlers to be declared for the same HTTP
 route path, matched according to the request's `Accept-Version` header.
 The `Accept-Version` header value should follow the
 [semver](https://semver.org/) specification, and routes should be declared

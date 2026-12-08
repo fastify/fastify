@@ -251,7 +251,7 @@ section.
 - [`cls-rtracer`](https://github.com/puzpuzpuz/cls-rtracer) Fastify middleware
   for CLS-based request ID generation. An out-of-the-box solution for adding
   request IDs into your logs.
-- [`elements-fastify`](https://github.com/rohitsoni007/elements-fastify) Fastify
+- [`elements-fastify`](https://github.com/rohitsoni1010/elements-fastify) Fastify
   Plugin for Stoplight Elements API Documentation using
   openapi swagger json yml.
 - [`fast-water`](https://github.com/tswayne/fast-water) A Fastify plugin for
@@ -274,8 +274,6 @@ section.
   the delivery or sending of messages to subscribing endpoints or clients.
 - [`fastify-axios`](https://github.com/davidedantonio/fastify-axios) Plugin to
   send HTTP requests via [axios](https://github.com/axios/axios).
-- [`fastify-bcrypt`](https://github.com/beliven-it/fastify-bcrypt) A Bcrypt hash
-  generator & checker.
 - [`fastify-bugsnag`](https://github.com/ZigaStrgar/fastify-bugsnag) Fastify plugin
   to add support for [Bugsnag](https://www.bugsnag.com/) error reporting.
 - [`fastify-cacheman`](https://gitlab.com/aalfiann/fastify-cacheman)
@@ -306,8 +304,6 @@ section.
   Fastify plugin to serve default favicon.
 - [`fastify-file-router`](https://github.com/bhouston/fastify-file-router)
   A typesafe TanStack Start / Next.JS-style router with JSON + Zod schema support.
-- [`fastify-file-routes`](https://github.com/spa5k/fastify-file-routes) Get
-  Next.js based file system routing into fastify.
 - [`fastify-good-sessions`](https://github.com/Phara0h/fastify-good-sessions) A
   good Fastify sessions plugin focused on speed.
 - [`fastify-graceful-shutdown`](https://github.com/hemerajs/fastify-graceful-shutdown)
@@ -319,11 +315,6 @@ section.
   that protects endpoints by checking authenticated user roles and/or scopes.
 - [`fastify-healthcheck`](https://github.com/smartiniOnGitHub/fastify-healthcheck)
   Fastify plugin to serve a health check route and a probe script.
-- [`fastify-hl7`](https://github.com/Bugs5382/fastify-hl7) A Fastify Plugin to
-  create a server, build, and send HL7 formatted Hl7 messages. Using
-  [node-hl7-client](https://github.com/Bugs5382/node-hl7-client) and
-  [node-hl7-server](https://github.com/Bugs5382/node-hl7-server) as the
-  underlining technology to do this.
 - [`fastify-http-errors-enhanced`](https://github.com/ShogunPanda/fastify-http-errors-enhanced)
   An error handling plugin for Fastify that uses enhanced HTTP errors.
 - [`fastify-http-exceptions`](https://github.com/bhouston/fastify-http-exceptions)
@@ -361,11 +352,11 @@ section.
 - [`fastify-mongodb-sanitizer`](https://github.com/KlemenKozelj/fastify-mongodb-sanitizer)
   Fastify plugin that sanitizes client input to prevent
   potential MongoDB query injection attacks.
-- [`fastify-mongoose-api`](https://github.com/jeka-kiselyov/fastify-mongoose-api)
+- [`fastify-mongoose-api`](https://github.com/jeka911/fastify-mongoose-api)
   Fastify plugin to create REST API methods based on Mongoose MongoDB models.
 - [`fastify-mosquitto-dynsec`](https://github.com/LuizTakeda/fastify-mosquitto-dynsec)
   Fastify plugin to manage Mosquitto Dynamic Security over MQTT.
-- [`fastify-multilingual`](https://github.com/gbrugger/fastify-multilingual) Unobtrusively
+- [`fastify-multilingual`](https://github.com/guydamato/fastify-multilingual) Unobtrusively
   decorates fastify request with Polyglot.js for i18n.
 - [`fastify-no-additional-properties`](https://github.com/greguz/fastify-no-additional-properties)
   Add `additionalProperties: false` by default to your JSON Schemas.
@@ -390,7 +381,7 @@ section.
 - [`fastify-param-schema-validation`](https://github.com/Player1205/fastify-param-schema-validation)
   Enforce strict parameter definitions in route validation schemas
   to prevent missing parameter validation.
-- [`fastify-passkit-webservice`](https://github.com/alexandercerutti/fastify-passkit-webservice)
+- [`fastify-passkit-webservice`](https://github.com/alexandercerutti/passkit-webservice-toolkit/tree/main/packages/fastify)
   A set of Fastify plugins to integrate Apple Wallet Web Service specification
 - [`fastify-permissions`](https://github.com/pckrishnadas88/fastify-permissions)
   Route-level permission middleware for Fastify supports
@@ -402,10 +393,6 @@ section.
 - [`fastify-qs`](https://github.com/vanodevium/fastify-qs) A plugin for Fastify
   that adds support for parsing URL query parameters with
   [qs](https://github.com/ljharb/qs).
-- [`fastify-rabbitmq`](https://github.com/Bugs5382/fastify-rabbitmq) Fastify
-  RabbitMQ plugin that uses
-  [node-rabbitmq-client](https://github.com/cody-greene/node-rabbitmq-client)
-  plugin as a wrapper.
 - [`fastify-racing`](https://github.com/metcoder95/fastify-racing) Fastify's
   plugin that adds support to handle an aborted request asynchronous.
 - [`fastify-ravendb`](https://github.com/nearform/fastify-ravendb) RavenDB

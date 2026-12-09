@@ -1,4 +1,4 @@
-import { ValidatorFactory } from '@fastify/ajv-compiler'
+import { BuildCompilerFromPool, ValidatorFactory } from '@fastify/ajv-compiler'
 import { SerializerFactory } from '@fastify/fast-json-stringify-compiler'
 import { FastifyInstance, SafePromiseLike } from '../fastify'
 /**
@@ -54,6 +54,7 @@ export interface FastifySchemaControllerOptions {
     buildValidator?: ValidatorFactory;
     buildSerializer?: SerializerFactory;
   };
+  validatorOptions?: Parameters<BuildCompilerFromPool>[1];
 }
 
 export type SchemaErrorDataVar = 'body' | 'headers' | 'params' | 'querystring'

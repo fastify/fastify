@@ -60,6 +60,15 @@ const {
 
 const { defaultInitOptions } = getSecuredInitialConfig
 
+const booleanRouterOptions = [
+  'allowUnsafeRegex',
+  'caseSensitive',
+  'compile',
+  'ignoreDuplicateSlashes',
+  'ignoreTrailingSlash',
+  'useSemicolonDelimiter'
+]
+
 const {
   FST_ERR_ASYNC_CONSTRAINT,
   FST_ERR_BAD_URL,
@@ -67,8 +76,7 @@ const {
   FST_ERR_OPTIONS_NOT_OBJ,
   FST_ERR_QSP_NOT_FN,
   FST_ERR_SCHEMA_CONTROLLER_BUCKET_OPT_NOT_FN,
-  FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_OBJ,
-  FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_ARR,
+  FST_ERR_AJV_OPT_REMOVED,
   FST_ERR_INSTANCE_ALREADY_STARTED,
   FST_ERR_REOPENED_CLOSE_SERVER,
   FST_ERR_ROUTE_REWRITE_NOT_STR,
@@ -901,6 +909,10 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
     throw new FST_ERR_QSP_NOT_FN(typeof options.routerOptions.querystringParser)
   }
 
+  if (options.ajv !== undefined) {
+    throw new FST_ERR_AJV_OPT_REMOVED()
+  }
+
   if (options.schemaController && options.schemaController.bucket && typeof options.schemaController.bucket !== 'function') {
     throw new FST_ERR_SCHEMA_CONTROLLER_BUCKET_OPT_NOT_FN(typeof options.schemaController.bucket)
   }
@@ -910,18 +922,6 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   const requestIdHeader = typeof options.requestIdHeader === 'string' && options.requestIdHeader.length !== 0 ? options.requestIdHeader.toLowerCase() : (options.requestIdHeader === true && 'request-id')
   const genReqId = reqIdGenFactory(requestIdHeader, options.genReqId)
   options.bodyLimit = options.bodyLimit || defaultInitOptions.bodyLimit
-
-  const ajvOptions = Object.assign({
-    customOptions: {},
-    plugins: []
-  }, options.ajv)
-
-  if (!ajvOptions.customOptions || Object.prototype.toString.call(ajvOptions.customOptions) !== '[object Object]') {
-    throw new FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_OBJ(typeof ajvOptions.customOptions)
-  }
-  if (!ajvOptions.plugins || !Array.isArray(ajvOptions.plugins)) {
-    throw new FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_ARR(typeof ajvOptions.plugins)
-  }
 
   const { logger, hasLogger } = createLogger(options)
 
@@ -936,7 +936,6 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   options.requestTimeout = options.requestTimeout || defaultInitOptions.requestTimeout
   options.logger = logger
   options.requestIdHeader = requestIdHeader
-  options.ajv = ajvOptions
   options.clientErrorHandler = options.clientErrorHandler || defaultClientErrorHandler
   options.allowErrorHandlerOverride = options.allowErrorHandlerOverride ?? defaultInitOptions.allowErrorHandlerOverride
 
@@ -948,6 +947,13 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   })
 
   const initialConfig = getSecuredInitialConfig(options)
+
+  // The validator coerces the boolean router options in initialConfig, where
+  // the string 'false' becomes false, while find-my-way treats any truthy
+  // value as on. Configure the router as initialConfig reports.
+  for (const key of booleanRouterOptions) {
+    options.routerOptions[key] = initialConfig.routerOptions[key]
+  }
 
   // exposeHeadRoutes have its default set from the validator
   options.exposeHeadRoutes = initialConfig.exposeHeadRoutes
@@ -1006,7 +1012,7 @@ function defaultClientErrorHandler (err, socket) {
   // Most devs do not know what to do with this error.
   // In the vast majority of cases, it's a network error and/or some
   // config issue on the load balancer side.
-  this.log.trace({ err }, `client ${errorLabel}`)
+  this[kLogController].clientError(this.log, this, err, errorLabel)
   // Copying standard node behavior
   // https://github.com/nodejs/node/blob/6ca23d7846cb47e84fd344543e394e50938540be/lib/_http_server.js#L666
 

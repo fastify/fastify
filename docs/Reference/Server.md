@@ -30,7 +30,6 @@ describes the properties available in that options object.
   - [`pluginTimeout`](#plugintimeout)
   - [`exposeHeadRoutes`](#exposeheadroutes)
   - [`return503OnClosing`](#return503onclosing)
-  - [`ajv`](#ajv)
   - [`serializerOpts`](#serializeropts)
   - [`http2SessionTimeout`](#http2sessiontimeout)
   - [`frameworkErrors`](#frameworkerrors)
@@ -234,7 +233,8 @@ Defines the maximum number of milliseconds allowed for processing a request
 through the entire route lifecycle (from routing through onRequest, parsing,
 validation, handler execution, and serialization). If the response is not sent
 within this time, a `503 Service Unavailable` error is returned and
-`request.signal` is aborted.
+`request.signal` is aborted. The value must be at most `2147483647`, the longest
+delay a Node.js timer supports.
 
 Unlike `connectionTimeout` and `requestTimeout` (which operate at the socket
 level), `handlerTimeout` is an application-level timeout that works correctly
@@ -446,12 +446,19 @@ The error-related methods share a unified signature:
 `(error, request, reply, metadata)`, where `metadata` carries any extra
 per-method data (for example, the `statusCode` passed to `serializerError`).
 `incomingRequest` and `routeNotFound` omit the `error` argument, since they fire
-at lifecycle points where no error exists. `serviceUnavailable` is a further
-exception, since no route — and therefore no `request`/`reply` — is formed.
+at lifecycle points where no error exists. Server-scoped methods
+(`serviceUnavailable`, `onListenHookError`, `clientError` and
+`serverListening`) receive `(logger, server, ...)` instead, since no route —
+and therefore no `request`/`reply` — is formed.
+
+The request-lifecycle methods (`incomingRequest` through `serializerError`)
+are gated by `disableRequestLogging`. All other methods are always emitted by
+default, because they report misuse, failed hooks or possible Fastify bugs
+rather than routine request traffic.
 
 | Method | Signature | Description |
 |--------|-----------|-------------|
-| `isLogDisabled` | `(request)` | Checks whether request logging is disabled for the given request. It impacts all other log methods. |
+| `isLogDisabled` | `(request)` | Checks whether request logging is disabled for the given request. Used by the request-lifecycle methods below. |
 | `incomingRequest` | `(request, reply, metadata)` | Logs an incoming request at `info` level. |
 | `requestCompleted` | `(error, request, reply, metadata)` | Logs the outcome of a completed request. Uses `error` level when an error is present, `info` otherwise. |
 | `defaultErrorLog` | `(error, request, reply, metadata)` | Logs an error handled by the default error handler. Uses `error` for 5xx, `info` for 4xx. |
@@ -460,6 +467,20 @@ exception, since no route — and therefore no `request`/`reply` — is formed.
 | `writeHeadError` | `(error, request, reply, metadata)` | Logs a warning when `writeHead` fails during error handling. |
 | `serializerError` | `(error, request, reply, metadata)` | Logs an error when the serializer for a given status code fails. The triggering status code is available as `metadata.statusCode`. |
 | `serviceUnavailable` | `(logger, server)` | Logs a 503 when the server is closing. Always emitted, not gated by `disableRequestLogging`. |
+| `onRequestAbortError` | `(error, request, reply, metadata)` | Logs at `error` level an error thrown by an `onRequestAbort` hook. Always emitted. |
+| `replyAlreadySent` | `(error, request, reply, metadata)` | Logs at `warn` level a `FST_ERR_REP_ALREADY_SENT` error when `reply.send()` is called twice. Always emitted. |
+| `headersAlreadySent` | `(error, request, reply, metadata)` | Logs at `warn` level a "did you forget to `return reply`" hint when `writeHead` throws `ERR_HTTP_HEADERS_SENT`. Always emitted. |
+| `replyThenRejection` | `(error, request, reply, metadata)` | Logs at `warn` level a response error awaited through `reply.then()` without a reject callback. Always emitted. |
+| `streamHeadersAlreadySent` | `(request, reply, metadata)` | Logs at `warn` level when a stream is sent after `res.writeHead()` was called. Always emitted. |
+| `streamPayloadNotClosable` | `(request, reply, metadata)` | Logs at `warn` level when a stream payload has no `destroy`, `close` or `abort` method. Always emitted. |
+| `trailerError` | `(error, request, reply, metadata)` | Logs at `debug` level an error returned by a trailer function. The trailer name is available as `metadata.trailerName`. Always emitted. |
+| `notFoundInNotFoundHandler` | `(request, reply, metadata)` | Logs at `warn` level when `reply.callNotFound()` is called inside a 404 handler. Always emitted. |
+| `fourOhFourFallback` | `(request, reply, metadata)` | Logs two `warn` lines when the 404 router fallback is reached (a likely Fastify bug): a bug report request and `metadata.router.prettyPrint()`. Always emitted. |
+| `promiseRejectedAfterSent` | `(error, request, reply, metadata)` | Logs at `error` level when an async handler rejects after the reply was sent. Always emitted. |
+| `headStreamError` | `(error, request, reply, metadata)` | Logs at `error` level a stream error in an automatically created `HEAD` route. Always emitted. |
+| `onListenHookError` | `(logger, server, error)` | Logs at `error` level an error thrown by an `onListen` hook. `server` is the instance that registered the hook. |
+| `clientError` | `(logger, server, error, label)` | Logs at `trace` level a client error handled by the default `clientErrorHandler`. `label` is `timeout`, `header_overflow` or `error`. Not called when a custom `clientErrorHandler` is set. |
+| `serverListening` | `(logger, server, address, listenTextResolver)` | Logs at `info` level `listenTextResolver(address)` once per listening address. |
 
 **Note:** When you override a method, you take full control of it — the
 default `disableRequestLogging` check is **not** automatically applied.
@@ -674,33 +695,6 @@ stop routing traffic to it.
 When `false`, requests arriving during the closing phase are routed and
 processed normally. They will still receive a `Connection: close` header so that
 clients do not attempt to reuse the connection.
-
-### `ajv`
-<a id="factory-ajv"></a>
-
-Configure the Ajv v8 instance used by Fastify without providing a custom one.
-The default configuration is explained in the
-[#schema-validator](./Validation-and-Serialization.md#schema-validator) section.
-
-```js
-const fastify = require('fastify')({
-  ajv: {
-    customOptions: {
-      removeAdditional: 'all' // Refer to [ajv options](https://ajv.js.org/options.html#removeadditional)
-    },
-    plugins: [
-      require('ajv-merge-patch'),
-      [require('ajv-keywords'), 'instanceof']
-      // Usage: [plugin, pluginOptions] - Plugin with options
-      // Usage: plugin - Plugin without options
-    ],
-    onCreate: (ajv) => {
-      // Modify the ajv instance as you need.
-      ajv.addFormat('myFormat', (data) => typeof data === 'string')
-    }
-  }
-})
-```
 
 ### `serializerOpts`
 <a id="serializer-opts"></a>
@@ -1805,6 +1799,7 @@ the `validationCompiler` fails to validate the schema. See
 This property can be used to fully manage:
 - `bucket`: where the schemas of your application will be stored
 - `compilersFactory`: what module must compile the JSON schemas
+- `validatorOptions`: the options passed to the validator compiler factory
 
 It can be useful when your schemas are stored in another data structure that is
 unknown to Fastify.
@@ -1813,6 +1808,62 @@ Another use case is to tweak all the schemas processing. Doing so it is possible
 to use Ajv v8 JTD or Standalone feature. To use such as JTD or the Standalone
 mode, refers to the [`@fastify/ajv-compiler`
 documentation](https://github.com/fastify/ajv-compiler#usage).
+
+##### validatorOptions
+<a id="schema-controller-validator-options"></a>
+
+Configure the Ajv v8 instance used by Fastify without providing a custom one.
+The default configuration is explained in the
+[#schema-validator](./Validation-and-Serialization.md#schema-validator) section.
+
+```js
+const fastify = require('fastify')({
+  schemaController: {
+    validatorOptions: {
+      customOptions: {
+        removeAdditional: 'all' // Refer to [ajv options](https://ajv.js.org/options.html#removeadditional)
+      },
+      plugins: [
+        require('ajv-merge-patch'),
+        [require('ajv-keywords'), 'instanceof']
+        // Usage: [plugin, pluginOptions] - Plugin with options
+        // Usage: plugin - Plugin without options
+      ],
+      onCreate: (ajv) => {
+        // Modify the ajv instance as you need.
+        ajv.addFormat('myFormat', (data) => typeof data === 'string')
+      }
+    }
+  }
+})
+```
+
+When an encapsulated context calls `setSchemaController`, it inherits the
+parent's `validatorOptions` if it does not set them. If it sets
+`validatorOptions`, they replace the parent's ones: they are not merged.
+
+```js
+const fastify = require('fastify')({
+  schemaController: {
+    validatorOptions: { customOptions: { coerceTypes: false } }
+  }
+})
+
+fastify.register(async (child) => {
+  // inherits `customOptions: { coerceTypes: false }`
+  child.setSchemaController({ bucket: myBucket })
+})
+
+fastify.register(async (child) => {
+  // replaces the parent's options: `coerceTypes: false` does not apply here
+  child.setSchemaController({ validatorOptions: { plugins: [] } })
+})
+```
+
+> ℹ️ Note:
+> The top-level `ajv` option has been removed. Fastify throws a
+> [`FST_ERR_AJV_OPT_REMOVED`](./Errors.md#fst_err_ajv_opt_removed) error when
+> it is set. Move its value to `schemaController.validatorOptions`.
 
 ```js
 const fastify = Fastify({
@@ -1858,12 +1909,12 @@ const fastify = Fastify({
        * It may receive as input the schemas of the parent context if some schemas have been added.
        * @param {object} externalSchemas these schemas will be returned by the
        * `bucket.getSchemas()`. Needed to resolve the external references $ref.
-       * @param {object} ajvServerOption the server `ajv` options to build your compilers accordingly
+       * @param {object} validatorOptions the `schemaController.validatorOptions` options to build your compilers accordingly
        */
-      buildValidator: function factory (externalSchemas, ajvServerOption) {
+      buildValidator: function factory (externalSchemas, validatorOptions) {
         // This factory function must return a schema validator compiler.
         // See [#schema-validator](./Validation-and-Serialization.md#schema-validator) for details.
-        const yourAjvInstance = new Ajv(ajvServerOption.customOptions)
+        const yourAjvInstance = new Ajv(validatorOptions.customOptions)
         return function validatorCompiler ({ schema, method, url, httpPart }) {
           return yourAjvInstance.compile(schema)
         }

@@ -54,6 +54,8 @@ the organization's efforts for each Fastify's version.
 **v2.x**|[branch 2.x](https://github.com/fastify/fastify/tree/2.x)|
 **v3.x**|[branch 3.x](https://github.com/fastify/fastify/tree/3.x)|
 **v4.x**|[branch 4.x](https://github.com/fastify/fastify/tree/4.x)|
+**v5.x**|[branch 5.x](https://github.com/fastify/fastify/tree/5.x)|
+**v6.x**|[branch main](https://github.com/fastify/fastify/tree/main)|
 
 ## Releases
 

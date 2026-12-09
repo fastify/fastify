@@ -1847,7 +1847,9 @@ const fastify = require('fastify')({
 
 These options are passed as the second argument to
 `compilersFactory.buildSerializer`, so a custom serializer factory receives them
-too.
+too. Like `validatorOptions`, an encapsulated context that calls
+`setSchemaController` inherits the parent's `serializerOptions` if it does not
+set them, and replaces them otherwise.
 
 > ℹ️ Note:
 > The top-level `serializerOpts` option has been removed. Fastify throws a

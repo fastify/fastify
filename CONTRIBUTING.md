@@ -110,7 +110,7 @@ the following tasks:
    yourself to the
    [collaborators](https://github.com/fastify/website/blob/main/src/data/site.ts)
    list. This list is also sorted alphabetically so make sure to add your name
-   in the proper order. Use your GitHub profile icon for the `picture:` field.
+   in the proper order.
 5. Read the [pinned announcements](https://github.com/orgs/fastify/discussions/categories/announcements)
    to be updated with the organization’s news.
 6. The person who does the onboarding must open a pull request to

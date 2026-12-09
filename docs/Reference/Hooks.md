@@ -372,7 +372,7 @@ fastify.addHook('preHandler', async (request, reply) => {
 If you want to respond with a stream, you should avoid using an `async` function
 for the hook. If you must use an `async` function, your code will need to follow
 the pattern in
-[test/hooks-async.test.js](https://github.com/fastify/fastify/blob/main/test/hooks-async.test.js#L724-L730).
+[test/hooks-async.test.js](https://github.com/fastify/fastify/blob/b7e4b84c2da3f90754907ca86f03b5b224214b38/test/hooks-async.test.js#L724-L730).
 
 ```js
 fastify.addHook('onRequest', (request, reply, done) => {

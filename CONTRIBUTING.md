@@ -134,8 +134,8 @@ person that did the onboarding must:
   2. Open a pull request to
      [`fastify/website:HEAD`](https://github.com/fastify/website/pulls) and move
      themselves to the *Past Collaborators* section in the
-     [team.yml](https://github.com/fastify/website/blob/HEAD/static/data/team.yml)
-     file.
+     [past collaborators](https://github.com/fastify/website/blob/main/src/data/site.ts)
+     list.
 
 The person that did the onboarding must:
 1. If the collaborator does not reply to the ping in a reasonable time, open the

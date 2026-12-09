@@ -99,7 +99,6 @@ test('close during DNS lookup after the main server closed does not throw', asyn
   const { createServer } = proxyquire('../../lib/server', {
     'node:dns': {
       lookup: (hostname, options, cb) => {
-        fastify[kState].closing = true
         created.server.close()
         cb(null, [
           { address: '::1', family: 6 },
@@ -139,4 +138,66 @@ test('close during DNS lookup while the main server is bound does not hang liste
   ])
   clearTimeout(timer)
   t.assert.strictEqual(result, 'listened')
+})
+
+test('close during DNS lookup skips onListen hooks - promise interface', async t => {
+  t.plan(3)
+  const fastify = Fastify()
+  let hookCalled = false
+  fastify.addHook('onListen', function (done) {
+    hookCalled = true
+    done()
+  })
+  const { createServer } = proxyquire('../../lib/server', {
+    'node:dns': {
+      lookup: (hostname, options, cb) => {
+        fastify[kState].closing = true
+        cb(null, [
+          { address: '::1', family: 6 },
+          { address: '127.0.0.1', family: 4 }
+        ])
+      }
+    }
+  })
+  const { server, listen } = createServer({}, handler)
+  t.after(() => server.close())
+  await listen.call(fastify, { port: 0, host: 'localhost' })
+  await new Promise((resolve) => setImmediate(resolve))
+  t.assert.strictEqual(hookCalled, false)
+  t.assert.strictEqual(fastify[kState].listening, true)
+  await t.assert.rejects(
+    listen.call(fastify, { port: 0, host: 'localhost' }),
+    { code: 'FST_ERR_REOPENED_CLOSE_SERVER' }
+  )
+})
+
+test('close during DNS lookup skips onListen hooks - callback interface', (t, done) => {
+  t.plan(3)
+  const fastify = Fastify()
+  let hookCalled = false
+  fastify.addHook('onListen', function (hookDone) {
+    hookCalled = true
+    hookDone()
+  })
+  const { createServer } = proxyquire('../../lib/server', {
+    'node:dns': {
+      lookup: (hostname, options, cb) => {
+        fastify[kState].closing = true
+        cb(null, [
+          { address: '::1', family: 6 },
+          { address: '127.0.0.1', family: 4 }
+        ])
+      }
+    }
+  })
+  const { server, listen } = createServer({}, handler)
+  t.after(() => server.close())
+  listen.call(fastify, { port: 0, host: 'localhost' }, (err) => {
+    t.assert.ifError(err)
+    setImmediate(() => {
+      t.assert.strictEqual(hookCalled, false)
+      t.assert.strictEqual(fastify[kState].listening, true)
+      done()
+    })
+  })
 })

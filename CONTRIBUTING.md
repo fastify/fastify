@@ -108,8 +108,8 @@ the following tasks:
 4. Open a pull request to
    [`fastify/website:HEAD`](https://github.com/fastify/website/pulls) adding
    yourself to the
-   [team.yml](https://github.com/fastify/website/blob/HEAD/static/data/team.yml)
-   file. This list is also sorted alphabetically so make sure to add your name
+   [collaborators](https://github.com/fastify/website/blob/main/src/data/site.ts)
+   list. This list is also sorted alphabetically so make sure to add your name
    in the proper order. Use your GitHub profile icon for the `picture:` field.
 5. Read the [pinned announcements](https://github.com/orgs/fastify/discussions/categories/announcements)
    to be updated with the organization’s news.

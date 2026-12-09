@@ -226,6 +226,10 @@ section.
   Fast sodium-based crypto for @mgcrea/fastify-session
 - [`@mgcrea/pino-pretty-compact`](https://github.com/mgcrea/pino-pretty-compact)
   A custom compact pino-base prettifier
+- [`@paymos/fastify`](https://paymos.io/docs/server-sdks)
+  Fastify 5 plugin for [Paymos](https://paymos.io) custodial crypto payments
+  and verified HMAC-SHA256 webhooks
+  ([GitHub](https://github.com/Paymos-labs/fastify-paymos)).
 - [`@pompelmi/fastify-plugin`](https://github.com/pompelmi/pompelmi/tree/main/packages/fastify-plugin)
   In-process file upload scanning for Fastify with MIME/magic-byte
   validation, ZIP bomb protection, size limits, and optional YARA.

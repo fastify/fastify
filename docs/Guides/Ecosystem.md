@@ -163,6 +163,9 @@ section.
 
 - [`@aaroncadillac/crudify-mongo`](https://github.com/aaroncadillac/crudify-mongo)
   A simple way to add a crud in your fastify project.
+- [`@agentregistrar/fastify-wag`](https://github.com/agentregistrar/fastify-wag)
+  Workload Authorization Grant (WAG / RFC 7523 `jwt-bearer`) verification,
+  RFC 9068 access tokens, RFC 9728 metadata, and optional AS endpoints.
 - [`@applicazza/fastify-nextjs`](https://github.com/applicazza/fastify-nextjs)
   Alternate Fastify and Next.js integration.
 - [`@attaryz/fastify-devtools`](https://github.com/attaryz/fastify-devtools)

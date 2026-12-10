@@ -54,6 +54,8 @@ the organization's efforts for each Fastify's version.
 **v2.x**|[branch 2.x](https://github.com/fastify/fastify/tree/2.x)|
 **v3.x**|[branch 3.x](https://github.com/fastify/fastify/tree/3.x)|
 **v4.x**|[branch 4.x](https://github.com/fastify/fastify/tree/4.x)|
+**v5.x**|[branch 5.x](https://github.com/fastify/fastify/tree/5.x)|
+**v6.x**|[branch main](https://github.com/fastify/fastify/tree/main)|
 
 ## Releases
 
@@ -106,9 +108,9 @@ the following tasks:
 4. Open a pull request to
    [`fastify/website:HEAD`](https://github.com/fastify/website/pulls) adding
    yourself to the
-   [team.yml](https://github.com/fastify/website/blob/HEAD/static/data/team.yml)
-   file. This list is also sorted alphabetically so make sure to add your name
-   in the proper order. Use your GitHub profile icon for the `picture:` field.
+   [collaborators](https://github.com/fastify/website/blob/main/src/data/site.ts)
+   list. This list is also sorted alphabetically so make sure to add your name
+   in the proper order.
 5. Read the [pinned announcements](https://github.com/orgs/fastify/discussions/categories/announcements)
    to be updated with the organization’s news.
 6. The person who does the onboarding must open a pull request to
@@ -132,8 +134,8 @@ person that did the onboarding must:
   2. Open a pull request to
      [`fastify/website:HEAD`](https://github.com/fastify/website/pulls) and move
      themselves to the *Past Collaborators* section in the
-     [team.yml](https://github.com/fastify/website/blob/HEAD/static/data/team.yml)
-     file.
+     [past collaborators](https://github.com/fastify/website/blob/main/src/data/site.ts)
+     list.
 
 The person that did the onboarding must:
 1. If the collaborator does not reply to the ping in a reasonable time, open the

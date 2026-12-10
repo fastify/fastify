@@ -3,6 +3,7 @@
 const { describe, test } = require('node:test')
 const Joi = require('joi')
 const Fastify = require('..')
+const { validate, symbols } = require('../lib/validation')
 
 const schema = {
   body: {
@@ -951,4 +952,103 @@ describe('sync and async must work in the same way', () => {
     t.assert.strictEqual(response.statusCode, 500)
     t.assert.deepStrictEqual(response.json(), { error: 'Custom validation failed' })
   })
+
+  // Route with a custom validator that throws a non-Error value for bad input
+  const nonObjectThrowingRouteValidator = {
+    schema: {
+      body: {
+        type: 'object',
+        properties: { name: { type: 'string' } }
+      }
+    },
+    validatorCompiler: () => {
+      return function (inputData) {
+        if (inputData && inputData.name === 'bad') {
+          // eslint-disable-next-line no-throw-literal
+          throw 'bad input'
+        }
+        return true
+      }
+    },
+    handler (request, reply) { reply.send({ success: true }) }
+  }
+
+  test('async preValidation with custom validator throwing a non-Error value should reply 500 and not leak a rejection', async (t) => {
+    t.plan(6)
+
+    const unhandled = []
+    const onUnhandled = (reason) => { unhandled.push(reason) }
+    process.prependListener('unhandledRejection', onUnhandled)
+    t.after(() => process.removeListener('unhandledRejection', onUnhandled))
+
+    const fastify = Fastify()
+    fastify.setErrorHandler((error, request, reply) => {
+      t.assert.ok(error instanceof Error, 'error should be an Error instance')
+      t.assert.strictEqual(error.message, 'bad input')
+      t.assert.strictEqual(error.statusCode, 500)
+      reply.status(500).send({ error: error.message })
+    })
+
+    fastify.addHook('preValidation', async () => {
+      await Promise.resolve()
+    })
+    fastify.post('/async', nonObjectThrowingRouteValidator)
+
+    const response = await fastify.inject({
+      method: 'POST',
+      url: '/async',
+      payload: { name: 'bad' }
+    })
+    t.assert.strictEqual(response.statusCode, 500)
+    t.assert.deepStrictEqual(response.json(), { error: 'bad input' })
+    t.assert.strictEqual(
+      unhandled.length,
+      0,
+      'unhandled rejection raised from validation: ' + unhandled.map(String).join(', ')
+    )
+  })
+
+  test('sync preValidation with custom validator throwing a non-Error value should reply 500', async (t) => {
+    t.plan(5)
+
+    const fastify = Fastify()
+    fastify.setErrorHandler((error, request, reply) => {
+      t.assert.ok(error instanceof Error, 'error should be an Error instance')
+      t.assert.strictEqual(error.message, 'bad input')
+      t.assert.strictEqual(error.statusCode, 500)
+      reply.status(500).send({ error: error.message })
+    })
+
+    fastify.addHook('preValidation', (request, reply, next) => { next() })
+    fastify.post('/sync', nonObjectThrowingRouteValidator)
+
+    const response = await fastify.inject({
+      method: 'POST',
+      url: '/sync',
+      payload: { name: 'bad' }
+    })
+    t.assert.strictEqual(response.statusCode, 500)
+    t.assert.deepStrictEqual(response.json(), { error: 'bad input' })
+  })
+})
+
+describe('custom validators that throw non-extensible values', () => {
+  const cases = [
+    { name: 'null', throwValue: null },
+    { name: 'a frozen error', throwValue: Object.freeze(new Error('frozen')) }
+  ]
+
+  for (const c of cases) {
+    test(`validate() returns an error when a validator throws ${c.name}`, (t) => {
+      const context = {
+        [symbols.bodySchema]: () => { throw c.throwValue },
+        schemaErrorFormatter: (errors, dataVar) => new Error(dataVar + ' invalid')
+      }
+      const request = { body: { name: 'bad' } }
+
+      const result = validate(context, request)
+      t.assert.ok(result instanceof Error, 'validate() should return an Error')
+      t.assert.strictEqual(result.statusCode, 500)
+    })
+  }
 })

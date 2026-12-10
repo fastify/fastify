@@ -614,3 +614,117 @@ test('WebStream should warn when headers already sent', async (t) => {
   t.assert.strictEqual(response.status, 200)
   t.assert.strictEqual(warnCalled, true)
 })
+
+function getOnce (agent, port, path) {
+  return new Promise((resolve, reject) => {
+    const req = http.get({ agent, port, host: '127.0.0.1', path }, (res) => {
+      const chunks = []
+      res.on('data', (chunk) => chunks.push(chunk))
+      res.on('end', () => resolve({ headers: res.headers, body: Buffer.concat(chunks).toString() }))
+      res.on('error', reject)
+    })
+    req.on('error', reject)
+  })
+}
+
+test('does not forward the content-length of a compressed upstream fetched with fetch()', { timeout: 10000 }, async (t) => {
+  const zlib = require('node:zlib')
+  const decoded = 'A'.repeat(1000) + 'HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\nevil'
+  const encoded = zlib.gzipSync(decoded)
+
+  const upstream = http.createServer((req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/plain',
+      'content-encoding': 'gzip',
+      'content-length': encoded.length
+    })
+    res.end(encoded)
+  })
+  await new Promise((resolve) => upstream.listen(0, '127.0.0.1', resolve))
+  t.after(() => upstream.close())
+
+  const fastify = Fastify()
+  fastify.get('/proxy', () => undiciFetch(`http://127.0.0.1:${upstream.address().port}/`))
+  fastify.get('/next', (request, reply) => reply.type('text/plain').send('next'))
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+  t.after(() => fastify.close())
+
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
+  t.after(() => agent.destroy())
+  const port = fastify.server.address().port
+
+  const proxied = await getOnce(agent, port, '/proxy')
+  t.assert.strictEqual(proxied.headers['content-length'], undefined)
+  t.assert.strictEqual(proxied.headers['transfer-encoding'], 'chunked')
+  t.assert.strictEqual(proxied.body, decoded)
+
+  const next = await getOnce(agent, port, '/next')
+  t.assert.strictEqual(next.body, 'next')
+})
+
+test('does not forward hop-by-hop headers from a Response', { timeout: 10000 }, async (t) => {
+  const fastify = Fastify()
+  fastify.get('/proxy', () => new Response('hello', {
+    headers: {
+      'content-type': 'text/plain',
+      'transfer-encoding': 'gzip',
+      connection: 'keep-alive',
+      'keep-alive': 'timeout=1000',
+      'proxy-connection': 'keep-alive',
+      te: 'trailers',
+      upgrade: 'h2c',
+      hello: 'world'
+    }
+  }))
+  fastify.get('/next', (request, reply) => reply.type('text/plain').send('next'))
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+  t.after(() => fastify.close())
+
+  const agent = new http.Agent({ keepAlive: true, maxSockets: 1 })
+  t.after(() => agent.destroy())
+  const port = fastify.server.address().port
+
+  const proxied = await getOnce(agent, port, '/proxy')
+  t.assert.strictEqual(proxied.headers['transfer-encoding'], 'chunked')
+  t.assert.notStrictEqual(proxied.headers['keep-alive'], 'timeout=1000')
+  t.assert.strictEqual(proxied.headers['proxy-connection'], undefined)
+  t.assert.strictEqual(proxied.headers.te, undefined)
+  t.assert.strictEqual(proxied.headers.upgrade, undefined)
+  t.assert.strictEqual(proxied.headers.hello, 'world')
+  t.assert.strictEqual(proxied.body, 'hello')
+
+  const next = await getOnce(agent, port, '/next')
+  t.assert.strictEqual(next.body, 'next')
+})
+
+test('keeps the content-length of an uncompressed Response', async (t) => {
+  t.plan(2)
+  const fastify = Fastify()
+  fastify.get('/', () => new Response('hello', { headers: { 'content-length': '5' } }))
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.headers['content-length'], '5')
+  t.assert.strictEqual(res.body, 'hello')
+})
+
+test('keeps the content-length of a compressed Response without a body', async (t) => {
+  t.plan(1)
+  const fastify = Fastify()
+  fastify.head('/', () => new Response(null, {
+    headers: { 'content-encoding': 'gzip', 'content-length': '42' }
+  }))
+
+  const res = await fastify.inject({ method: 'HEAD', url: '/' })
+  t.assert.strictEqual(res.headers['content-length'], '42')
+})
+
+test('keeps the content-length of a Response with identity content-encoding', async (t) => {
+  t.plan(1)
+  const fastify = Fastify()
+  fastify.get('/', () => new Response('hello', {
+    headers: { 'content-encoding': 'identity', 'content-length': '5' }
+  }))
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.headers['content-length'], '5')
+})

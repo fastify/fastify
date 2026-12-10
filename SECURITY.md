@@ -78,6 +78,19 @@ vulnerability. A route that uses the canonical key keeps validating no matter
 what casing, parameters, or whitespace the client sends in the
 `Content-Type` header. Bypasses against canonical keys remain in scope (see
 [Validation and Serialization](./docs/Reference/Validation-and-Serialization.md))
+- **Headers forwarded from a web `Response`**: When a handler sends or returns
+a `Response` object (for example, `return fetch(url)` to proxy an upstream),
+Fastify copies its status and headers onto the reply. The `Response` is part of
+trusted application code, even when its contents came from an upstream server.
+An application that forwards an upstream response is acting as an intermediary,
+and it is responsible for removing hop-by-hop and framing headers
+(`connection`, `keep-alive`, `transfer-encoding`, `content-length`,
+`content-encoding`, `upgrade`, `proxy-connection`, `te`, `trailer`) that do not
+describe the response it sends (see RFC 9110 §7.6.1 and RFC 9112 §6). Response
+framing mismatches, HTTP/2 errors, or process crashes caused by such forwarded
+headers are application concerns, not framework vulnerabilities. Issues where
+a client request alone, without such headers set by the application, makes
+Fastify emit an invalid response remain in scope
 - **`insecureHTTPParser: true` deployments**: Reports that rely on enabling
 Node.js `insecureHTTPParser` are out of scope; Fastify assumes this flag is
 `false`

@@ -227,6 +227,8 @@ work as a member of the Fastify Core team.
 * [__KaKa Ng__](https://github.com/climba03003)
 * [__James Sumners__](https://github.com/jsumners),
   <https://x.com/jsumners79>, <https://www.npmjs.com/~jsumners>
+* [__Ulises Gascón__](https://github.com/UlisesGascon),
+  <https://www.npmjs.com/~ulisesgascon>
 
 ## OpenSSF CII Best Practices
 

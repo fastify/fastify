@@ -117,6 +117,39 @@ test('chunked body reassembled from one-byte chunks', async t => {
   })
 })
 
+test('string body made of exactly one coalesced batch', async t => {
+  const app = Fastify()
+  app.post('/json', async req => ({ length: req.body.p.length }))
+  await app.listen({ port: 0 })
+  t.after(() => app.close())
+
+  // 256 one-byte chunks: the reader coalesces them into a single Buffer and
+  // no chunk is left over when the body ends.
+  const payload = JSON.stringify({ p: 'a'.repeat(256 - 8) })
+  assert.equal(payload.length, 256)
+  let body = ''
+  for (const char of payload) body += '1\r\n' + char + '\r\n'
+  body += '0\r\n\r\n'
+
+  const res = await new Promise((resolve, reject) => {
+    const socket = net.connect(app.server.address().port, '127.0.0.1')
+    let data = ''
+    socket.on('error', reject)
+    socket.on('data', chunk => {
+      data += chunk
+      if (data.includes('{"length"')) {
+        socket.destroy()
+        resolve(data)
+      }
+    })
+    socket.write(
+      'POST /json HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n' + body
+    )
+  })
+  assert.match(res, /^HTTP\/1\.1 200/)
+  assert.match(res, /\{"length":248\}/)
+})
+
 test('many tiny chunks do not amplify retained memory', async t => {
   const app = Fastify()
   app.post('/e', async req => ({ ok: !!req.body }))

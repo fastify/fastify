@@ -9,7 +9,7 @@
     "test": "node --test --test-timeout=20000 test/*.test.js"
   },
   "dependencies": {
-    "@currentspace/http3": "0.9.4",
-    "@fastify/static": "10.1.8"
+    "@currentspace/http3": "1.0.1",
+    "@fastify/static": "11.0.0"
   }
 }

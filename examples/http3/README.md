@@ -1,7 +1,7 @@
 # HTTP/3 using a custom server factory
 
 This experimental example uses
-[`@currentspace/http3@0.9.4`](https://github.com/currentspace/http3/releases/tag/v0.9.4)
+[`@currentspace/http3@1.0.1`](https://github.com/currentspace/http3/releases/tag/v1.0.1)
 to run Fastify handlers over HTTP/3, with HTTP/2 and HTTP/1.1 fallback on the
 same port.
 HTTP/3 uses UDP; the fallback protocols use TCP. Routes, hooks, validation and
@@ -13,13 +13,14 @@ transport or a claim that every Fastify plugin supports HTTP/3.
 ## Requirements
 
 - Node.js 24 or later.
-- macOS arm64 or Linux glibc x64/arm64 for the package's native prebuilds.
+- macOS or Linux on x64 or arm64. The portable runtime used here requires the
+  matching native package. Linux glibc and musl builds are published.
 - A PEM private key and certificate, trusted by the client.
 - Both UDP and TCP access to the listening port.
 
 The example uses the portable runtime so Linux does not require io_uring.
 See the package's
-[support matrix](https://github.com/currentspace/http3/blob/v0.9.4/docs/SUPPORT_MATRIX.md)
+[support matrix](https://github.com/currentspace/http3/blob/v1.0.1/docs/SUPPORT_MATRIX.md)
 for other environments.
 
 ## Run
@@ -73,7 +74,7 @@ Supply TLS credentials to the transport and set `https` on Fastify so its
 listen address and secure request behavior are consistent. Do not set
 `http2: true`; the external factory owns protocol selection.
 See the transport's
-[Node server factory guide](https://github.com/currentspace/http3/blob/v0.9.4/docs/NODE_SERVER.md)
+[Node server factory guide](https://github.com/currentspace/http3/blob/v1.0.1/docs/NODE_SERVER.md)
 for its API and supported behavior.
 
 ## Boundaries

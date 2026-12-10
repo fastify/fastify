@@ -36,6 +36,15 @@ validating or allowlisting it is an application-level vulnerability. A template
 root used to resolve filenames is not a security sandbox unless the API
 explicitly guarantees path containment. Bypasses of documented containment
 or built-in path validation remain in scope.
+- **Decoded route parameters used as paths**: Route parameters and wildcards
+are percent-decoded, so `request.params` values may contain `/`, `.`, `..`, or
+other reserved characters (for example, `..%2f` becomes `../`), and a wildcard
+captures literal `/` as well. Passing them to `path.join`, `fs` APIs, or other
+filesystem sinks without validation or path containment is an
+application-level vulnerability (see
+[Routes](./docs/Reference/Routes.md#url-building) and
+[Request](./docs/Reference/Request.md#params)). Bypasses of the path
+containment in official plugins such as `@fastify/static` remain in scope.
 - **Malicious application code**: Issues caused by intentionally malicious
 plugins or handlers (application code is trusted)
 - **Validation schema issues**: Weak or incorrect schemas provided by developers

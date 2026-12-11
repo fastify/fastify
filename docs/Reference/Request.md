@@ -365,25 +365,23 @@ validation function is found using the provided inputs.
 This function has an `errors` property. Errors encountered during the last
 validation are assigned to `errors`.
 
+Pass the same schema object to both methods when looking up a compiled schema.
+
 ```js
-const validate = request
-                  .getValidationFunction({
-                    type: 'object',
-                    properties: {
-                      foo: {
-                        type: 'string'
-                      }
-                    }
-                  })
+const schema = { type: 'object', properties: { foo: { type: 'string' } } }
+request.compileValidationSchema(schema)
+const validate = request.getValidationFunction(schema)
 console.log(validate({ foo: 'bar' })) // true
 console.log(validate.errors) // null
+```
 
-// or
+If the route declares a body schema, retrieve its validator by passing `'body'`.
+This example assumes the route's body schema declares `foo` as a string.
 
-const validate = request
-                  .getValidationFunction('body')
-console.log(validate({ foo: 0.5 })) // false
-console.log(validate.errors) // validation errors
+```js
+const validateBody = request.getValidationFunction('body')
+console.log(validateBody({ foo: {} })) // false
+console.log(validateBody.errors) // validation errors
 ```
 
 See [.compileValidationSchema(schema, [httpPart])](#compilevalidationschema)

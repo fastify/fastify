@@ -30,7 +30,7 @@ permissions:
 
 jobs:
   quality-check:
-    uses: fastify/workflows/.github/workflows/nested-quality.yml@ef591e2186785d5ab36b9fe6a79c7ce2f1d94e57 # v7.0.0
+    uses: fastify/workflows/.github/workflows/nested-quality.yml@731d0cca9a6a5b9586dad6b0326d49001ab9216f # v7.2.0
     permissions:
       contents: read
     with:
@@ -130,7 +130,7 @@ jobs:
 
       - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: package.json
           check-latest: true

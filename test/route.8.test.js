@@ -258,3 +258,11 @@ test('Will pass onSend hook to HEAD method if exposeHeadRoutes is true /2', asyn
 
   t.assert.strictEqual(result.headers['x-content-type'], 'application/fastify')
 })
+
+test('request.url is raw while routeOptions.url reflects the matched route', async t => {
+  const fastify = Fastify()
+  fastify.get('/admin', req => ({ url: req.url, route: req.routeOptions.url }))
+  const res = await fastify.inject('/%61dmin')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { url: '/%61dmin', route: '/admin' })
+})

@@ -159,27 +159,57 @@ describe('ContentType class', () => {
     )
   })
 
-  test('skips invalid quoted string parameters', (t) => {
+  test('rejects an unterminated quoted string parameter', (t) => {
     const found = new ContentType('Application/JSON ; charset=utf-8; foo=BaR;baz=" 42')
-    t.assert.equal(found.isEmpty, false)
-    t.assert.equal(found.mediaType, 'application/json')
-    t.assert.equal(found.type, 'application')
-    t.assert.equal(found.subtype, 'json')
-    t.assert.equal(found.parameters.size, 2)
+    t.assert.equal(found.isEmpty, true)
+    t.assert.equal(found.isValid, false)
+    t.assert.equal(found.mediaType, undefined)
+    t.assert.equal(found.parameters.size, 0)
+  })
 
-    const expected = [
-      ['charset', 'utf-8'],
-      ['foo', 'BaR']
+  test('rejects malformed parameters', (t) => {
+    const malformed = [
+      'application/custom; role=trusted/evil',
+      'application/custom; role=trusted garbage',
+      'application/custom; role="trusted"x',
+      'application/custom; role="trusted" x',
+      'application/custom; role=trusted, x',
+      'application/custom; junk role=trusted',
+      'application/custom; role=trusted; junk',
+      'application/custom; role',
+      'application/custom; role=',
+      'application/custom; =trusted',
+      'application/custom; role = trusted',
+      'application/custom; role=trusted;;x'
     ]
-    t.assert.deepStrictEqual(
-      Array.from(found.parameters.entries()),
-      expected
-    )
+    for (const value of malformed) {
+      const found = new ContentType(value)
+      t.assert.equal(found.isValid, false, value)
+      t.assert.equal(found.isEmpty, true, value)
+      t.assert.equal(found.mediaType, undefined, value)
+      t.assert.equal(found.parameters.size, 0, value)
+    }
+  })
 
-    t.assert.equal(
-      found.toString(),
-      'application/json; charset="utf-8"; foo="BaR"'
-    )
+  test('accepts the full parameters grammar', (t) => {
+    const valid = [
+      ['application/custom; role=trusted', 'application/custom; role="trusted"'],
+      ['application/custom; role=trusted;', 'application/custom; role="trusted"'],
+      ['application/custom;role=trusted', 'application/custom; role="trusted"'],
+      ['application/custom ;  role=trusted  ;', 'application/custom; role="trusted"'],
+      ['application/custom; ROLE="trusted"', 'application/custom; role="trusted"'],
+      ['application/custom;; role=trusted;;', 'application/custom; role="trusted"'],
+      ['application/custom; ; ;', 'application/custom'],
+      ['application/custom;\trole=trusted\t; a=b', 'application/custom; role="trusted"; a="b"'],
+      ['application/custom; role="a\\"b;c"; a=b', 'application/custom; role="a"b;c"; a="b"']
+    ]
+    for (const [value, expected] of valid) {
+      const found = new ContentType(value)
+      t.assert.equal(found.isValid, true, value)
+      t.assert.equal(found.isEmpty, false, value)
+      t.assert.equal(found.mediaType, 'application/custom', value)
+      t.assert.equal(found.toString(), expected, value)
+    }
   })
 
   test('preserves a semicolon inside a quoted parameter value', (t) => {

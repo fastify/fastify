@@ -425,6 +425,22 @@ fastify.get('/streams', function (request, reply) {
 })
 ```
 
+The `Response` headers are copied onto the reply, except for the hop-by-hop
+headers `connection`, `keep-alive`, `proxy-connection`, `te`,
+`transfer-encoding` and `upgrade`, which only describe the connection the
+`Response` came from. When the `Response` has a body and a `content-encoding`
+other than `identity`, its `content-length` is not copied either, and Node.js
+frames the body itself.
+
+> ⚠ Warning:
+> `fetch()` decodes compressed upstream bodies but keeps the upstream
+> `content-encoding` header. Before forwarding a `fetch()` result, remove that
+> header (the headers of a `fetch()` result are immutable, so wrap its body in
+> a new `Response`), or request the upstream with `accept-encoding: identity`,
+> so the client does not try to decode a body that is already decoded.
+> Forwarding an upstream response is the application's responsibility; see the
+> [threat model](../../SECURITY.md#threat-model).
+
 
 ###### Errors
 <a id="errors"></a>
@@ -939,6 +955,10 @@ By calling this function using a provided `schema` or `httpStatus`,
 and the optional `contentType`, it will return a `serialization` function
 that can be used to serialize diverse inputs. It returns `undefined` if no
 serialization function was found using either of the provided inputs.
+When a `schema` is given, the oldest function still cached for that schema is
+returned, regardless of the `httpStatus` and `contentType` it was compiled with.
+The cache holds 100 functions per schema, so after that the oldest ones are
+evicted and a later one is returned.
 
 This heavily depends of the `schema#responses` attached to the route, or
 the serialization functions compiled by using `compileSerializationSchema`.
@@ -983,6 +1003,9 @@ a `WeakMap` for reducing compilation calls.
 The optional parameters `httpStatus` and `contentType`, if provided,
 are forwarded directly to the `SerializerCompiler`, so it can be used
 to compile the serialization function if a custom `SerializerCompiler` is used.
+With a custom `SerializerCompiler` they are part of the cache key too, so the
+same `schema` compiled with different values gets its own serialization
+function. The default compiler ignores them and compiles each `schema` once.
 
 This heavily depends of the `schema#responses` attached to the route, or
 the serialization functions compiled by using `compileSerializationSchema`.

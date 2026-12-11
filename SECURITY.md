@@ -55,6 +55,33 @@ parser has a matching validation schema entry. This is a configuration concern,
 not a framework vulnerability (see
 [Validation and Serialization](./docs/Reference/Validation-and-Serialization.md)
 and [Content-Type Parser](./docs/Reference/ContentTypeParser.md))
+- **Non-canonical `content` schema keys**: Per-content-type schemas
+(`schema.body.content` and `schema.response[code].content`) are selected by an
+exact match on the essence MIME type of the request or reply: lowercase,
+without parameters or whitespace (e.g. `application/json`). The only other
+supported key is the `*/*` catch-all for response schemas. Any other spelling,
+such as `Application/JSON`, `application/json; charset=utf-8`,
+` application/json `, or `application/*`, never matches. Body validation for
+that entry is skipped, and the response is serialized without that schema (or
+rejected with an error on releases that fail closed). The key is part of the
+trusted route schema, so this is a configuration concern, not a framework
+vulnerability. A route that uses the canonical key keeps validating no matter
+what casing, parameters, or whitespace the client sends in the
+`Content-Type` header. Bypasses against canonical keys remain in scope (see
+[Validation and Serialization](./docs/Reference/Validation-and-Serialization.md))
+- **Headers forwarded from a web `Response`**: When a handler sends or returns
+a `Response` object (for example, `return fetch(url)` to proxy an upstream),
+Fastify copies its status and headers onto the reply. The `Response` is part of
+trusted application code, even when its contents came from an upstream server.
+An application that forwards an upstream response is acting as an intermediary,
+and it is responsible for removing hop-by-hop and framing headers
+(`connection`, `keep-alive`, `transfer-encoding`, `content-length`,
+`content-encoding`, `upgrade`, `proxy-connection`, `te`, `trailer`) that do not
+describe the response it sends (see RFC 9110 §7.6.1 and RFC 9112 §6). Response
+framing mismatches, HTTP/2 errors, or process crashes caused by such forwarded
+headers are application concerns, not framework vulnerabilities. Issues where
+a client request alone, without such headers set by the application, makes
+Fastify emit an invalid response remain in scope
 - **`insecureHTTPParser: true` deployments**: Reports that rely on enabling
 Node.js `insecureHTTPParser` are out of scope; Fastify assumes this flag is
 `false`
@@ -200,6 +227,8 @@ work as a member of the Fastify Core team.
 * [__KaKa Ng__](https://github.com/climba03003)
 * [__James Sumners__](https://github.com/jsumners),
   <https://x.com/jsumners79>, <https://www.npmjs.com/~jsumners>
+* [__Ulises Gascón__](https://github.com/UlisesGascon),
+  <https://www.npmjs.com/~ulisesgascon>
 
 ## OpenSSF CII Best Practices
 

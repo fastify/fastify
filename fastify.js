@@ -1,6 +1,6 @@
 'use strict'
 
-const VERSION = '6.0.0-alpha.6'
+const VERSION = '6.0.0-alpha.7'
 
 const Avvio = require('avvio')
 const http = require('node:http')

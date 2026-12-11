@@ -471,4 +471,4 @@ section.
   Fastify plugin for Vite with Hot-module Replacement.
 - [`vite-plugin-fastify-routes`](https://github.com/Vanilla-IceCream/vite-plugin-fastify-routes)
   File-based routing for Fastify applications using Vite.
-
+- [`fastify-veerswap-address-validator`](https://www.npmjs.com/package/fastify-veerswap-address-validator) Multi-chain cryptocurrency address and Memo/Destination Tag validation helpers ([VeerSwap](https://veerswap.com/)).

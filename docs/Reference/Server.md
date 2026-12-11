@@ -520,6 +520,9 @@ custom server you must be sure to have the same API exposed. If not, you can
 enhance the server instance inside the `serverFactory` function before the
 `return` statement.
 
+An alternative using a third-party transport is the
+[HTTP/3 server-factory example](../../examples/http3/README.md). It serves the
+same routes over HTTP/3, HTTP/2 and HTTP/1.1.
 
 ### `requestIdHeader`
 <a id="factory-request-id-header"></a>

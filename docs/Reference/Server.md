@@ -254,6 +254,14 @@ response, but the handler's async work continues to run. Use
 (database queries, HTTP requests, etc.). APIs that accept a `signal` option
 (`fetch()`, database drivers, `stream.pipeline()`) will cancel automatically.
 
+Once the timeout has fired, the response the handler was producing is
+discarded: a payload still going through its `preSerialization` or `onSend`
+hooks is dropped, and so is whatever the handler returns or throws afterwards.
+A stream that is dropped this way is destroyed.
+The one exception is an error whose `onError` hooks are still running when the
+timeout fires: `request.signal` is aborted, but that error is sent instead of
+the 503.
+
 The timeout error (`FST_ERR_HANDLER_TIMEOUT`) is sent through the route's
 [error handler](./Routes.md#routes-options), which can be customized per-route
 to change the status code or response body.

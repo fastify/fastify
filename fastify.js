@@ -33,6 +33,7 @@ const {
   kChildLoggerFactory,
   kGenReqId,
   kErrorHandlerAlreadySet,
+  kHasRegisteredRoutes,
   kHandlerTimeout,
   kLogController
 } = require('./lib/symbols.js')
@@ -88,6 +89,7 @@ const {
   FST_ERR_ROUTE_METHOD_ALREADY_SUPPORTED
 } = errorCodes
 
+const { FSTWRN004 } = require('./lib/warnings')
 const { buildErrorHandler } = require('./lib/error-handler.js')
 
 const initChannel = diagnostics.channel('fastify.initialization')
@@ -186,6 +188,7 @@ function fastify (serverOptions) {
     [kSchemaErrorFormatter]: null,
     [kErrorHandler]: buildErrorHandler(),
     [kErrorHandlerAlreadySet]: false,
+    [kHasRegisteredRoutes]: false,
     [kChildLoggerFactory]: options.childLoggerFactory || defaultChildLoggerFactory,
     [kReplySerializerDefault]: null,
     [kContentTypeParser]: new ContentTypeParser(
@@ -643,7 +646,12 @@ function fastify (serverOptions) {
 
     if (name === 'onClose') {
       this.onClose(fn.bind(this))
-    } else if (name === 'onReady' || name === 'onListen' || name === 'onRoute' || name === 'preClose') {
+    } else if (name === 'onReady' || name === 'onListen' || name === 'preClose') {
+      this[kHooks].add(name, fn)
+    } else if (name === 'onRoute') {
+      if (this[kHasRegisteredRoutes]) {
+        FSTWRN004()
+      }
       this[kHooks].add(name, fn)
     } else {
       this.after((err, done) => {

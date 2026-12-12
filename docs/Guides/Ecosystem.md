@@ -246,6 +246,8 @@ section.
 - [`@validex/fastify`](https://github.com/chiptoma/validex/tree/main/packages/fastify)
   Zod 4 validation plugin with 25 typed rules, structured error codes, and
   `request.validate()` decorator.
+- [`@webdecoy/fastify`](https://github.com/WebDecoy/node/tree/main/packages/fastify)
+  Bot detection with local tripwire and rate-limit rules and a monitor mode.
 - [`@yeliex/fastify-problem-details`](https://github.com/yeliex/fastify-problem-details)
   RFC 9457 Problem Details implementation for Fastify, with typed HTTP errors.
 - [`@zrosenbauer/fastify-prisma`](https://github.com/zrosenbauer/fastify-prisma)

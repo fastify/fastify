@@ -558,8 +558,9 @@ const fastify = require('fastify')({
 ### `genReqId`
 <a id="factory-gen-request-id"></a>
 
-+ Default: `value of 'request-id' header if provided or monotonically increasing
-  integers`
++ Default: `'req-'` followed by an incrementing base-36 counter (`req-1`, `req-2`,
+  ..., `req-a`, ...). The request header is used instead only when
+  <code>[requestIdHeader](#requestidheader)</code> is set.
 
 Function for generating the request-id. It will receive the _raw_ incoming
 request as a parameter. This function is expected to be error-free.

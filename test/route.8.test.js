@@ -1,6 +1,7 @@
 'use strict'
 
 const { test } = require('node:test')
+const { connect } = require('node:net')
 const Fastify = require('..')
 const {
   FST_ERR_INVALID_URL
@@ -265,4 +266,26 @@ test('request.url is raw while routeOptions.url reflects the matched route', asy
   const res = await fastify.inject('/%61dmin')
   t.assert.strictEqual(res.statusCode, 200)
   t.assert.deepStrictEqual(res.json(), { url: '/%61dmin', route: '/admin' })
+})
+
+test('request.url keeps an absolute-form target while routeOptions.url is the matched route', (t, done) => {
+  t.plan(2)
+  let data = Buffer.alloc(0)
+  const fastify = Fastify()
+
+  t.after(() => fastify.close())
+
+  fastify.get('/admin', req => ({ url: req.url, route: req.routeOptions.url }))
+  fastify.listen({ port: 0 }, err => {
+    t.assert.ifError(err)
+
+    const socket = connect(fastify.server.address().port)
+    socket.write('GET http://example.com/admin HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n')
+    socket.on('data', c => (data = Buffer.concat([data, c])))
+    socket.on('end', () => {
+      const body = data.toString('utf-8').split('\r\n\r\n')[1]
+      t.assert.deepStrictEqual(JSON.parse(body), { url: 'http://example.com/admin', route: '/admin' })
+      done()
+    })
+  })
 })

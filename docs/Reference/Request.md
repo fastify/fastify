@@ -56,7 +56,7 @@ Request is a core Fastify object containing the following fields:
 - `port` - The port parsed from `request.host`.
 - `protocol` - The protocol of the incoming request (`https` or `http`).
 - `method` - The method of the incoming request.
-- `url` - The URL of the incoming request.
+- `url` - The raw request target of the incoming request.
 - `originalUrl` - The original URL of the incoming request.
 - `mediaType` - The media type extracted from `Content-Type` header.
 - `is404` - `true` if request is being handled by 404 handler, `false` otherwise.
@@ -118,6 +118,11 @@ fastify.post('/:params', options, function (request, reply) {
 > template names, or redirect targets without validating or containing
 > them. Prefer [`@fastify/static`](https://github.com/fastify/fastify-static)
 > (or `reply.sendFile`) when serving files from a root directory.
+>
+> `request.url` is the raw request target and is neither percent-decoded
+> nor normalized, so it can differ from the matched route (for example
+> `/%61dmin` is routed to `/admin`). Do not use it for authorization
+> decisions; use `request.routeOptions.url` instead.
 >
 > `request.ip`, `request.ips`, `request.host`, `request.hostname`,
 > `request.port`, and `request.protocol` come from request metadata
@@ -201,7 +206,12 @@ The method of the incoming request.
 
 ##### .url
 
-The URL of the incoming request.
+The raw request target of the incoming request. It is not percent-decoded or
+normalized, so it can differ from the matched route (for example `/%61dmin` is
+routed to `/admin`, and an absolute-form target such as
+`http://example.com/admin` is kept whole). Use
+[`request.routeOptions.url`](#routeoptions), available from `onRequest`
+onward, for the matched route path. See the [security note](#introduction).
 
 ##### .routeOptions
 

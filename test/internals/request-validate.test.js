@@ -1309,6 +1309,7 @@ test('Nested Context', async subtest => {
         'Should return true/false if input valid - With Schema for Route defined and scoped validator compiler',
         async t => {
           const validator = new Ajv()
+          const paramsValidator = new Ajv({ coerceTypes: true })
           const fastify = Fastify()
           const childCounter = {
             query: 0,
@@ -1324,7 +1325,7 @@ test('Nested Context', async subtest => {
           }
           const child = ({ schema, httpPart, url, method }) => {
             httpPart = httpPart === 'querystring' ? 'query' : httpPart
-            const validate = validator.compile(schema)
+            const validate = (httpPart === 'params' ? paramsValidator : validator).compile(schema)
 
             return input => {
               childCounter[httpPart]++
@@ -1360,7 +1361,7 @@ test('Nested Context', async subtest => {
                     break
                   case 4:
                     t.assert.ok(req.validateInput({ id: 1 }, 'params'))
-                    t.assert.ok(!req.validateInput({ id: params.id }, 'params'))
+                    t.assert.ok(!req.validateInput({ id: 'foo' }, 'params'))
                     break
                   default:
                     t.assert.fail('Invalid id')

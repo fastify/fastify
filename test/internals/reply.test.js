@@ -1765,7 +1765,7 @@ test('reply should not call the custom serializer for errors and not found', asy
 })
 
 test('reply.then', async t => {
-  t.plan(5)
+  t.plan(6)
 
   function request () { }
   request[kRouteContext] = { server: { [kLogController]: new LogController() } }
@@ -1780,6 +1780,29 @@ test('reply.then', async t => {
       t.assert.ok(true)
       done()
     })
+
+    response.end()
+    response.destroy()
+  })
+
+  await t.test('watches the response once when called several times', (t, done) => {
+    t.plan(2)
+
+    const response = new Writable()
+    const reply = new Reply(response, request)
+    const closeListeners = response.listenerCount('close')
+    let fulfilled = 0
+
+    for (let i = 0; i < 4; i++) {
+      reply.then(function () {
+        if (++fulfilled === 4) {
+          t.assert.ok(true)
+          done()
+        }
+      })
+    }
+
+    t.assert.strictEqual(response.listenerCount('close'), closeListeners + 1)
 
     response.end()
     response.destroy()

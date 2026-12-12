@@ -585,6 +585,26 @@ test('FST_ERR_SCH_DUPLICATE', t => {
   t.assert.ok(error instanceof Error)
 })
 
+test('FST_ERR_SCH_CONTENT_INVALID_CONTENT_TYPE', t => {
+  t.plan(5)
+  const error = new errors.FST_ERR_SCH_CONTENT_INVALID_CONTENT_TYPE()
+  t.assert.strictEqual(error.name, 'FastifyError')
+  t.assert.strictEqual(error.code, 'FST_ERR_SCH_CONTENT_INVALID_CONTENT_TYPE')
+  t.assert.strictEqual(error.message, "Invalid content type '%s' in schema.content")
+  t.assert.strictEqual(error.statusCode, 500)
+  t.assert.ok(error instanceof Error)
+})
+
+test('FST_ERR_SCH_CONTENT_DUPLICATE', t => {
+  t.plan(5)
+  const error = new errors.FST_ERR_SCH_CONTENT_DUPLICATE()
+  t.assert.strictEqual(error.name, 'FastifyError')
+  t.assert.strictEqual(error.code, 'FST_ERR_SCH_CONTENT_DUPLICATE')
+  t.assert.strictEqual(error.message, "Duplicate case-equivalent content schema for '%s'")
+  t.assert.strictEqual(error.statusCode, 500)
+  t.assert.ok(error instanceof Error)
+})
+
 test('FST_ERR_SCH_VALIDATION_BUILD', t => {
   t.plan(5)
   const error = new errors.FST_ERR_SCH_VALIDATION_BUILD()

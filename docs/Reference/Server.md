@@ -650,6 +650,9 @@ The maximum amount of time in *milliseconds* in which a plugin can load. If not,
 [`ready`](#ready) will complete with an `Error` with code
 `'ERR_AVVIO_PLUGIN_TIMEOUT'`. When set to `0`, disables this check. This
 controls [avvio](https://www.npmjs.com/package/avvio) 's `timeout` parameter.
+Must be an integer between `0` and `2147483647`, the longest delay a Node.js
+timer supports. A longer delay overflows the timer and fires after 1
+millisecond, so every plugin would fail to load.
 
 ### `querystringParser`
 <a id="factory-querystring-parser"></a>

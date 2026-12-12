@@ -881,6 +881,19 @@ fastify.post('/url', { schema }, handler)
 > bypass the response schema). Every `Content-Type` a route may respond with must
 > be declared, or the route must define a `*/*` catch-all.
 
+Customize the options of the default `fast-json-stringify` instance with
+[`schemaController.serializerOptions`](./Server.md#schema-controller-serializer-options):
+
+```js
+const fastify = require('fastify')({
+  schemaController: {
+    serializerOptions: {
+      rounding: 'ceil'
+    }
+  }
+})
+```
+
 #### Serializer Compiler
 <a id="schema-serializer"></a>
 

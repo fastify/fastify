@@ -436,6 +436,60 @@ test('Invalid multiple content schema, throw FST_ERR_SCH_CONTENT_MISSING_SCHEMA 
   })
 })
 
+test('Invalid response content schema (null entry) throws FST_ERR_SCH_CONTENT_MISSING_SCHEMA', (t, testDone) => {
+  t.plan(3)
+  const fastify = Fastify()
+
+  fastify.get('/testNull', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            'application/json': null
+          }
+        }
+      }
+    }
+  }, function (req, reply) {
+    reply.header('Content-Type', 'application/json')
+    reply.send({ fullName: 'Any name' })
+  })
+
+  fastify.ready((err) => {
+    t.assert.strictEqual(err.message, "Schema is missing for the content type 'application/json'")
+    t.assert.strictEqual(err.statusCode, 500)
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_CONTENT_MISSING_SCHEMA')
+    testDone()
+  })
+})
+
+test('Invalid response content schema (undefined entry) throws FST_ERR_SCH_CONTENT_MISSING_SCHEMA', (t, testDone) => {
+  t.plan(3)
+  const fastify = Fastify()
+
+  fastify.get('/testUndefined', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            'application/json': undefined
+          }
+        }
+      }
+    }
+  }, function (req, reply) {
+    reply.header('Content-Type', 'application/json')
+    reply.send({ fullName: 'Any name' })
+  })
+
+  fastify.ready((err) => {
+    t.assert.strictEqual(err.message, "Schema is missing for the content type 'application/json'")
+    t.assert.strictEqual(err.statusCode, 500)
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_CONTENT_MISSING_SCHEMA')
+    testDone()
+  })
+})
+
 test('Use the same schema id in different places', (t, testDone) => {
   t.plan(2)
   const fastify = Fastify()

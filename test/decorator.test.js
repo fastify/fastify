@@ -1386,6 +1386,9 @@ test('request decorators can be redefined in an encapsulated context', async t =
     )
 
     instance.get('/inner', (req, reply) => {
+      // value decorators stay own properties of each request
+      t.assert.ok(Object.hasOwn(req, 'value'))
+      t.assert.ok(Object.hasOwn(req, 'fnToValue'))
       reply.send({
         value: req.value,
         valueToFn: req.valueToFn(),
@@ -1455,6 +1458,9 @@ test('reply decorators can be redefined in an encapsulated context', async t => 
     )
 
     instance.get('/inner', (req, reply) => {
+      // value decorators stay own properties of each reply
+      t.assert.ok(Object.hasOwn(reply, 'value'))
+      t.assert.ok(Object.hasOwn(reply, 'fnToValue'))
       reply.send({
         value: reply.value,
         valueToFn: reply.valueToFn(),

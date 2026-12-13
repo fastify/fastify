@@ -305,12 +305,35 @@ fastify.post('/the/url', {
 > more content types than the `content` map covers. Requests in that gap are
 > parsed but **not validated**.
 >
-> Ensure every content type accepted by a parser has a corresponding key in the
-> `content` map, remove the parsers the application does not need with
-> [`removeContentTypeParser`](./ContentTypeParser.md#removecontenttypeparser)
-> (requests with those content types are then rejected with
-> `415 Unsupported Media Type`), or use a catch-all body schema without
-> `content` when strict per-content-type discrimination is not required.
+> The schema covers only the content types it lists. To close the gap, give
+> every content type accepted by a parser a corresponding key in the `content`
+> map, or reject the others before validation by checking
+> [`request.mediaType`](./Request.md#mediatype) in a hook, which keeps the
+> built-in parsers registered for other routes:
+>
+> ```js
+> fastify.post('/the/url', {
+>   onRequest: async (request, reply) => {
+>     if (request.mediaType !== 'application/json') {
+>       reply.code(415).send({ message: 'Unsupported Media Type' })
+>     }
+>   },
+>   schema: {
+>     body: {
+>       content: {
+>         'application/json': { schema: { type: 'object' } }
+>       }
+>     }
+>   }
+> }, handler)
+> ```
+>
+> For a stricter, application-wide option, remove the parsers the application
+> does not need with
+> [`removeContentTypeParser`](./ContentTypeParser.md#removecontenttypeparser):
+> requests with those content types are then rejected with
+> `415 Unsupported Media Type`. When strict per-content-type discrimination is
+> not required, use a catch-all body schema without `content` instead.
 >
 > ```js
 > // Add a custom parser for YAML

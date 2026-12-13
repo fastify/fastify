@@ -290,6 +290,28 @@ fastify.post('/the/url', {
 }, handler)
 ```
 
+To reject a content type that a registered parser accepts, map it to the
+[boolean schema](https://json-schema.org/draft/2020-12/json-schema-core#section-4.3.2)
+`false`, which always fails validation:
+
+```js
+fastify.post('/the/url', {
+  schema: {
+    body: {
+      content: {
+        'application/json': {
+          schema: { type: 'object' }
+        },
+        // text/plain is parsed by default: reject it with a 400 error
+        'text/plain': {
+          schema: false
+        }
+      }
+    }
+  }
+}, handler)
+```
+
 > ⚠ Warning:
 > When using [custom content type parsers](./ContentTypeParser.md), the parsed
 > body is validated **only** when the request content type matches a key in the

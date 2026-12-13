@@ -183,6 +183,23 @@ rewrite a regular expression. Author them to match lowercase (for example
 written in canonical case will not match, and the assertion it guards will not
 apply.
 
+Normalization applies to the schema object passed as `headers`, including one
+that carries the `$id` of a schema registered with `addSchema()`, such as the
+object returned by `getSchema()`. It does not reach a registered schema that the
+`headers` schema references through an external `$ref` (for example
+`{ $ref: 'shared-headers#' }`), because a registered schema can also be used to
+validate the body, querystring, or params. Fastify emits
+[`FSTSEC002`](./Warnings.md#FSTSEC002) at startup in that case. Pass the schema
+object instead (for example `fastify.getSchema('shared-headers')`), or write
+header names in lowercase.
+
+Normalization also does not apply to schemas compiled at request time with
+[`request.compileValidationSchema()`](./Request.md#compilevalidationschema) or
+[`request.validateInput()`](./Request.md#validate), even when `httpPart` is
+`'headers'`. These methods validate whatever data the caller passes, so Fastify
+cannot assume it holds lowercased header names. Write header names in
+lowercase in those schemas.
+
 Example:
 ```js
 const bodyJsonSchema = {
@@ -430,14 +447,17 @@ For more information, see [Ajv Coercion](https://ajv.js.org/coercion.html).
 A list of plugins can be provided for use with the default `ajv` instance.
 Ensure the plugin is **compatible with the Ajv version shipped within Fastify**.
 
-> Refer to [`ajv options`](./Server.md#ajv) to check plugins format.
+> Refer to [`schemaController.validatorOptions`](./Server.md#schema-controller-validator-options)
+> to check plugins format.
 
 ```js
 const fastify = require('fastify')({
-  ajv: {
-    plugins: [
-      require('ajv-merge-patch')
-    ]
+  schemaController: {
+    validatorOptions: {
+      plugins: [
+        require('ajv-merge-patch')
+      ]
+    }
   }
 })
 
@@ -513,7 +533,8 @@ configuration](https://github.com/fastify/ajv-compiler#ajv-configuration) is:
 ```
 
 Modify the baseline configuration by providing
-[`ajv.customOptions`](./Server.md#factory-ajv) to the Fastify factory.
+[`schemaController.validatorOptions.customOptions`](./Server.md#schema-controller-validator-options)
+to the Fastify factory.
 
 To change or set additional config options, create a custom instance and
 override the existing one:
@@ -704,8 +725,8 @@ Fastify adds two properties to all validation errors to help write a custom
 
 * `validation`: the content of the `error` property of the object returned by
   the validation function (returned by the custom `schemaCompiler`)
-* `validationContext`: the context (body, params, query, headers) where the
-  validation error occurred
+* `validationContext`: the context (body, params, querystring, headers) where
+  the validation error occurred
 
 A contrived example of such a custom `errorHandler` handling validation errors
 is shown below:
@@ -720,7 +741,7 @@ const errorHandler = (error, request, reply) => {
   // check if we have a validation error
   if (validation) {
     response = {
-      // validationContext will be 'body', 'params', 'headers', or 'query'
+      // validationContext will be 'body', 'params', 'headers', or 'querystring'
       message: `A validation error occurred when validating the ${validationContext}...`,
       // this is the result of the validation library...
       errors: validation
@@ -859,6 +880,19 @@ fastify.post('/url', { schema }, handler)
 > instead of silently serializing the payload with `JSON.stringify` (which would
 > bypass the response schema). Every `Content-Type` a route may respond with must
 > be declared, or the route must define a `*/*` catch-all.
+
+Customize the options of the default `fast-json-stringify` instance with
+[`schemaController.serializerOptions`](./Server.md#schema-controller-serializer-options):
+
+```js
+const fastify = require('fastify')({
+  schemaController: {
+    serializerOptions: {
+      rounding: 'ceil'
+    }
+  }
+})
+```
 
 #### Serializer Compiler
 <a id="schema-serializer"></a>
@@ -1012,15 +1046,17 @@ case:
 
 ```js
 const fastify = Fastify({
-  ajv: {
-    customOptions: {
-      jsonPointers: true,
-      // ⚠ Warning: Enabling this option may lead to this security issue https://www.cvedetails.com/cve/CVE-2020-8192/
-      allErrors: true
-    },
-    plugins: [
-      require('ajv-errors')
-    ]
+  schemaController: {
+    validatorOptions: {
+      customOptions: {
+        jsonPointers: true,
+        // ⚠ Warning: Enabling this option may lead to this security issue https://www.cvedetails.com/cve/CVE-2020-8192/
+        allErrors: true
+      },
+      plugins: [
+        require('ajv-errors')
+      ]
+    }
   }
 })
 

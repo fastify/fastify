@@ -117,13 +117,14 @@ fastify.route(options)
   `fastify(options)`. Defaults to `1048576` (1 MiB).
 * `handlerTimeout`: maximum number of milliseconds for the route's full
   lifecycle. Overrides the server-level
-  [`handlerTimeout`](./Server.md#factory-handler-timeout). Must be a positive
-  integer. When the timeout fires, `request.signal` is aborted and a 503 error
-  is sent through the error handler (which can be customized per-route).
+  [`handlerTimeout`](./Server.md#factory-handler-timeout). Must be an integer
+  between `1` and `2147483647`, the longest delay a Node.js timer supports.
+  When the timeout fires, `request.signal` is aborted and a 503 error is sent
+  through the error handler (which can be customized per-route).
 * `logLevel`: set log level for this route. See below.
 * `logSerializers`: set serializers to log for this route.
 * `config`: object used to store custom configuration.
-* `version`: a [semver](https://semver.org/) compatible string that defined the
+* `version`: a [semver](https://semver.org/) compatible string that defines the
   version of the endpoint. [Example](#version-constraints).
 * `constraints`: defines route restrictions based on request properties or
   values, enabling customized matching using
@@ -257,6 +258,14 @@ To register a **parametric** path, use a *colon* before the parameter name. For
 **wildcard**, use a *star*. Static routes are always checked before parametric
 and wildcard routes.
 
+Because non-static requests fall through to dynamic routes when no static route
+matches, root-level parametric routes (such as `/:param`) or wildcard routes
+(such as `/*`) will match automatic browser requests like `/favicon.ico`. When
+unhandled, this can trigger route validation or application handlers
+unexpectedly. To prevent this, register an explicit static route (such as
+returning a `204` status code), or use a plugin such as
+[`fastify-no-icon`](https://github.com/jsumners/fastify-no-icon).
+
 ```js
 // parametric
 fastify.get('/example/:userId', function (request, reply) {
@@ -289,7 +298,7 @@ fastify.get('/example/:file(^\\d+).png', function (request, reply) {
 })
 ```
 
-It is possible to define more than one parameter within the same couple of slash
+It is possible to define more than one parameter within the same couple of slashes
 ("/"). Such as:
 ```js
 fastify.get('/example/near/:lat-:lng/radius/:r', function (request, reply) {
@@ -653,7 +662,7 @@ should be executed.
 #### Version Constraints
 
 You can provide a `version` key in the `constraints` option to a route.
-Versioned routes allows multiple handlers to be declared for the same HTTP
+Versioned routes allow multiple handlers to be declared for the same HTTP
 route path, matched according to the request's `Accept-Version` header.
 The `Accept-Version` header value should follow the
 [semver](https://semver.org/) specification, and routes should be declared
@@ -748,10 +757,10 @@ fastify.inject({
   method: 'GET',
   url: '/',
   headers: {
-    'Host': 'auth.fastify.dev'
+    'Host': 'auth.fastify.example'
   }
 }, (err, res) => {
-  // => 'hello world from auth.fastify.dev'
+  // => 'hello world from auth.fastify.example'
 })
 ```
 
@@ -762,7 +771,7 @@ matching wildcard subdomains (or any other pattern):
 fastify.route({
   method: 'GET',
   url: '/',
-  constraints: { host: /.*\.fastify\.example/ }, // will match any subdomain of fastify.dev
+  constraints: { host: /.*\.fastify\.example/ }, // will match any subdomain of fastify.example
   handler: function (request, reply) {
     reply.send('hello world from ' + request.headers.host)
   }

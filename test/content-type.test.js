@@ -254,6 +254,14 @@ describe('ContentType class cache', () => {
     t.assert.equal(contentType1, contentType2)
   })
 
+  test('repeated mediaType reads stay independent of the serialized parameters', (t) => {
+    const header = 'Application/JSON; charset=utf-8'
+    const contentType = ContentType.from(header)
+    t.assert.strictEqual(contentType.mediaType, 'application/json')
+    t.assert.strictEqual(contentType.toString(), 'application/json; charset="utf-8"')
+    t.assert.strictEqual(ContentType.from(header).mediaType, 'application/json')
+  })
+
   test('returns different instances for different content type strings', (t) => {
     const contentType1 = ContentType.from('application/json')
     const contentType2 = ContentType.from('text/plain')

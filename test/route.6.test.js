@@ -310,11 +310,24 @@ test('HEAD route should not send content-type or content-length for a 204 respon
     reply.code(204).send({ hello: 'world' })
   })
 
+  fastify.get('/buffer', (req, reply) => {
+    reply.code(204).send(Buffer.from('hello'))
+  })
+
   fastify.get('/stream', (req, reply) => {
     reply.code(204).type('text/plain').send(stream.Readable.from(['hello']))
   })
 
-  for (const url of ['/text', '/json', '/stream']) {
+  fastify.get('/web-stream', (req, reply) => {
+    reply.code(204).type('text/plain').send(new ReadableStream({
+      start (controller) {
+        controller.enqueue('hello')
+        controller.close()
+      }
+    }))
+  })
+
+  for (const url of ['/text', '/json', '/buffer', '/stream', '/web-stream']) {
     const getRes = await fastify.inject({ method: 'GET', url })
     const headRes = await fastify.inject({ method: 'HEAD', url })
 

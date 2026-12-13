@@ -1501,3 +1501,80 @@ test('reply decorators can be redefined in an encapsulated context', async t => 
     accessor: 'outer'
   })
 })
+
+test('redefined decorators are inherited from the nearest definition', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.decorateRequest('x', 'root')
+  fastify.decorateReply('x', 'root')
+
+  fastify.register(async function (child) {
+    child.decorateRequest('x', 'child')
+    child.decorateReply('x', 'child')
+
+    child.register(async function (grandchild) {
+      grandchild.decorateRequest('x', 'grandchild')
+      grandchild.decorateReply('x', 'grandchild')
+      grandchild.get('/grandchild', (req, reply) => ({ request: req.x, reply: reply.x }))
+    })
+
+    child.register(async function (inheritingGrandchild) {
+      inheritingGrandchild.get('/inheriting-grandchild', (req, reply) => ({ request: req.x, reply: reply.x }))
+    })
+
+    child.get('/child', (req, reply) => ({ request: req.x, reply: reply.x }))
+  })
+
+  fastify.register(async function (sibling) {
+    sibling.get('/sibling', (req, reply) => ({ request: req.x, reply: reply.x }))
+  })
+
+  fastify.get('/root', (req, reply) => ({ request: req.x, reply: reply.x }))
+
+  const expected = {
+    '/root': 'root',
+    '/child': 'child',
+    '/grandchild': 'grandchild',
+    '/inheriting-grandchild': 'child',
+    '/sibling': 'root'
+  }
+  for (const [url, value] of Object.entries(expected)) {
+    const res = await fastify.inject(url)
+    t.assert.deepStrictEqual(res.json(), { request: value, reply: value }, url)
+  }
+})
+
+test('redefined decorators are seen by has*Decorator, getDecorator and dependencies', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.decorateRequest('x', 'outer')
+  fastify.decorateReply('x', { getter () { return 'outer' } })
+
+  fastify.register(async function (instance) {
+    instance.decorateRequest('x', 'inner')
+    instance.decorateReply('x', 'inner')
+
+    t.assert.ok(instance.hasRequestDecorator('x'))
+    t.assert.ok(instance.hasReplyDecorator('x'))
+
+    // dependencies on the redefined decorators are satisfied
+    instance.decorateRequest('y', 'y', ['x'])
+    instance.decorateReply('y', 'y', ['x'])
+
+    instance.get('/', (req, reply) => ({
+      request: req.getDecorator('x'),
+      reply: reply.getDecorator('x'),
+      dependents: [req.y, reply.y]
+    }))
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), {
+    request: 'inner',
+    reply: 'inner',
+    dependents: ['y', 'y']
+  })
+})

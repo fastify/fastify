@@ -137,7 +137,7 @@ fastify.addHook('preValidation', async (request, reply) => {
 ### preHandler
 
 The `preHandler` hook allows you to specify a function that is executed before
-a routes's handler.
+a route's handler.
 
 ```js
 fastify.addHook('preHandler', (request, reply, done) => {

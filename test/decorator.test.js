@@ -1357,3 +1357,78 @@ test('getDecorator should bind the function returned by a getter once', async t 
   t.assert.strictEqual(fastify.getDecorator('method')(), fastify)
   t.assert.strictEqual(calls, 1)
 })
+
+test('request and reply decorators can be redefined in an encapsulated context', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.decorateRequest('value', 'outer')
+  fastify.decorateRequest('valueToFn', 'outer')
+  fastify.decorateRequest('getter', { getter () { return 'outer' } })
+  let accessorValue = 'outer'
+  fastify.decorateRequest('accessor', {
+    getter () { return accessorValue },
+    setter (value) { accessorValue = value }
+  })
+  fastify.decorateReply('value', 'outer')
+  fastify.decorateReply('fn', function () { return 'outer' })
+
+  fastify.register(async function (instance) {
+    instance.decorateRequest('value', 'inner')
+    instance.decorateRequest('valueToFn', function () { return 'inner' })
+    instance.decorateRequest('getter', 'inner')
+    instance.decorateRequest('accessor', 'inner')
+    instance.decorateReply('value', 'inner')
+    instance.decorateReply('fn', 'inner')
+
+    // a second definition in the same context still throws
+    t.assert.throws(
+      () => instance.decorateRequest('value', 'again'),
+      (err) => err.code === 'FST_ERR_DEC_ALREADY_PRESENT'
+    )
+
+    instance.get('/inner', (req, reply) => {
+      reply.send({
+        value: req.value,
+        valueToFn: req.valueToFn(),
+        getter: req.getter,
+        accessor: req.accessor,
+        replyValue: reply.value,
+        replyFn: reply.fn
+      })
+    })
+  })
+
+  fastify.get('/outer', (req, reply) => {
+    reply.send({
+      value: req.value,
+      valueToFn: req.valueToFn,
+      getter: req.getter,
+      accessor: req.accessor,
+      replyValue: reply.value,
+      replyFn: reply.fn()
+    })
+  })
+
+  const inner = await fastify.inject('/inner')
+  t.assert.strictEqual(inner.statusCode, 200)
+  t.assert.deepStrictEqual(inner.json(), {
+    value: 'inner',
+    valueToFn: 'inner',
+    getter: 'inner',
+    accessor: 'inner',
+    replyValue: 'inner',
+    replyFn: 'inner'
+  })
+
+  const outer = await fastify.inject('/outer')
+  t.assert.strictEqual(outer.statusCode, 200)
+  t.assert.deepStrictEqual(outer.json(), {
+    value: 'outer',
+    valueToFn: 'outer',
+    getter: 'outer',
+    accessor: 'outer',
+    replyValue: 'outer',
+    replyFn: 'outer'
+  })
+})

@@ -113,6 +113,20 @@ test('http2 response trailers do not use transfer-encoding', async t => {
   t.assert.strictEqual(response.trailers['x-checksum'], 'abc')
 })
 
+test('http2 corrects the content length of a multibyte string before chunking', async t => {
+  const fastify = Fastify({ http2: true })
+  t.after(() => fastify.close())
+  const payload = 'é'.repeat(32 * 1024 + 1)
+  fastify.get('/', (req, reply) => {
+    reply.header('content-length', payload.length).send(payload)
+  })
+
+  const url = await fastify.listen({ port: 0, host: '127.0.0.1' })
+  const res = await h2url.concat({ url })
+  t.assert.strictEqual(res.headers['content-length'], String(Buffer.byteLength(payload)))
+  t.assert.strictEqual(res.body, payload)
+})
+
 test('http2 large non-stream replies are sent completely', async t => {
   const modes = ['buffer', 'string']
 

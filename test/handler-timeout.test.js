@@ -3,6 +3,8 @@
 const { test } = require('node:test')
 const net = require('node:net')
 const http2 = require('node:http2')
+const { once } = require('node:events')
+const { setImmediate: immediate, setTimeout: sleep } = require('node:timers/promises')
 const Fastify = require('..')
 const { Readable } = require('node:stream')
 const { kTimeoutTimer, kOnAbort } = require('../lib/symbols')
@@ -606,4 +608,626 @@ test('routes inherit server-level handlerTimeout', async t => {
   const res = await fastify.inject({ method: 'GET', url: '/' })
   t.assert.strictEqual(res.statusCode, 503)
   t.assert.strictEqual(JSON.parse(res.payload).code, 'FST_ERR_HANDLER_TIMEOUT')
+})
+
+// --- Hooks still pending when the timeout fires ---
+
+test('handlerTimeout firing while an onError hook is running lets that error respond', async t => {
+  t.plan(5)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let onErrorCalls = 0
+  fastify.get('/', {
+    onError: async (request) => {
+      onErrorCalls++
+      // Keep the hook running until the handler timeout has fired.
+      await once(request.signal, 'abort')
+      t.assert.strictEqual(request.signal.reason.code, 'FST_ERR_HANDLER_TIMEOUT')
+      await immediate()
+    }
+  }, async () => {
+    throw new Error('boom')
+  })
+  fastify.get('/after', async () => ({ ok: true }))
+
+  // The error that was already being handled produces the response.
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.statusCode, 500)
+  t.assert.strictEqual(res.json().message, 'boom')
+  t.assert.strictEqual(onErrorCalls, 1)
+
+  const after = await fastify.inject({ method: 'GET', url: '/after' })
+  t.assert.strictEqual(after.statusCode, 200)
+})
+
+test('handlerTimeout discards a callback onSend hook chain still pending', async t => {
+  t.plan(5)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let staleDone
+  let stalePayload
+  let staleCompleted
+  const staleFinished = new Promise(resolve => { staleCompleted = resolve })
+  fastify.get('/', {
+    onSend: (request, reply, payload, done) => {
+      if (staleDone === undefined) {
+        // The handler's response: hold it until the timeout has fired.
+        staleDone = done
+        stalePayload = payload
+        return
+      }
+      // The timeout response: the stale chain completes first, then this one.
+      setImmediate(() => {
+        staleDone(null, stalePayload)
+        staleCompleted()
+        setImmediate(() => done(null, payload))
+      })
+    }
+  }, async () => ({ ok: 1 }))
+  fastify.get('/after', async () => ({ ok: true }))
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(stalePayload, '{"ok":1}')
+  t.assert.strictEqual(res.statusCode, 503)
+  const body = res.json()
+  t.assert.strictEqual(body.code, 'FST_ERR_HANDLER_TIMEOUT')
+  t.assert.strictEqual(body.ok, undefined)
+
+  await staleFinished
+  const after = await fastify.inject({ method: 'GET', url: '/after' })
+  t.assert.strictEqual(after.statusCode, 200)
+})
+
+test('handlerTimeout discards an async onSend hook chain still pending', async t => {
+  t.plan(4)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let release
+  const gate = new Promise(resolve => { release = resolve })
+  let calls = 0
+  fastify.get('/', {
+    onSend: async (request, reply, payload) => {
+      if (++calls === 1) {
+        // The handler's response: hold it until the timeout has fired.
+        await gate
+        return payload
+      }
+      // The timeout response: the stale chain resumes and completes first.
+      release()
+      await immediate()
+      return payload
+    }
+  }, async () => ({ ok: 1 }))
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(calls, 2)
+  t.assert.strictEqual(res.statusCode, 503)
+  const body = res.json()
+  t.assert.strictEqual(body.code, 'FST_ERR_HANDLER_TIMEOUT')
+  t.assert.strictEqual(body.ok, undefined)
+})
+
+test('handlerTimeout discards an onSend hook chain that fails after the timeout fired', async t => {
+  t.plan(4)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let calls = 0
+  let staleFailed
+  const staleFinished = new Promise(resolve => { staleFailed = resolve })
+  const errors = []
+  fastify.get('/', {
+    onSend: async (request, reply, payload) => {
+      if (++calls === 1) {
+        // The handler's response: fail once the timeout response is sent.
+        await once(request.signal, 'abort')
+        await immediate()
+        setImmediate(staleFailed)
+        throw new Error('stale')
+      }
+      return payload
+    },
+    onError: (request, reply, error, done) => {
+      errors.push(error.message)
+      done()
+    }
+  }, async () => ({ ok: 1 }))
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.statusCode, 503)
+  t.assert.strictEqual(res.json().code, 'FST_ERR_HANDLER_TIMEOUT')
+
+  // The error of the stale chain does not start another error lifecycle.
+  await staleFinished
+  t.assert.strictEqual(calls, 2)
+  t.assert.deepStrictEqual(errors, ["Request timed out after 50 ms on route '/'"])
+})
+
+test('handlerTimeout discards a callback preSerialization hook chain completing after the response', async t => {
+  t.plan(4)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let staleCompleted
+  const staleFinished = new Promise(resolve => { staleCompleted = resolve })
+  fastify.get('/', {
+    preSerialization: (request, reply, payload, done) => {
+      // The handler's response: complete it only after the timeout response.
+      request.signal.addEventListener('abort', () => {
+        setImmediate(() => {
+          t.assert.strictEqual(reply.sent, true)
+          done(null, payload)
+          staleCompleted()
+        })
+      }, { once: true })
+    }
+  }, async () => ({ ok: 1 }))
+  fastify.get('/after', async () => ({ ok: true }))
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.statusCode, 503)
+  t.assert.strictEqual(res.json().code, 'FST_ERR_HANDLER_TIMEOUT')
+
+  await staleFinished
+  const after = await fastify.inject({ method: 'GET', url: '/after' })
+  t.assert.strictEqual(after.statusCode, 200)
+})
+
+// --- Handler completing while the timeout response is being produced ---
+
+test('handlerTimeout discards what the handler sends while the timeout response runs its onSend hooks', async t => {
+  t.plan(14)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let onSendCalls = 0
+  fastify.addHook('onSend', (request, reply, payload, done) => {
+    onSendCalls++
+    // The timeout response: the handler completes while this hook is pending.
+    request.completeHandler()
+    setImmediate(done, null, payload)
+  })
+
+  function handlerGate (request) {
+    return new Promise(resolve => { request.completeHandler = resolve })
+  }
+
+  fastify.get('/resolves', async (request) => {
+    await handlerGate(request)
+    return { ok: 1 }
+  })
+  fastify.get('/rejects', async (request) => {
+    await handlerGate(request)
+    throw new Error('late')
+  })
+  fastify.get('/sends', (request, reply) => {
+    handlerGate(request).then(() => reply.send({ ok: 1 }))
+  })
+  fastify.get('/sends-error', (request, reply) => {
+    handlerGate(request).then(() => reply.send(new Error('late')))
+  })
+  fastify.get('/after', async (request) => {
+    request.completeHandler = () => {}
+    return { ok: true }
+  })
+
+  for (const url of ['/resolves', '/rejects', '/sends', '/sends-error']) {
+    onSendCalls = 0
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 503, url)
+    t.assert.strictEqual(res.json().code, 'FST_ERR_HANDLER_TIMEOUT', url)
+    // Only the timeout response went through the hooks.
+    t.assert.strictEqual(onSendCalls, 1, url)
+  }
+
+  const after = await fastify.inject({ method: 'GET', url: '/after' })
+  t.assert.strictEqual(after.statusCode, 200)
+  t.assert.deepStrictEqual(after.json(), { ok: true })
+})
+
+test('handlerTimeout discards what the handler sends while the onError hooks of the timeout run', async t => {
+  t.plan(14)
+
+  const logs = []
+  const fastify = Fastify({
+    handlerTimeout: 50,
+    logger: {
+      level: 'warn',
+      stream: { write: line => logs.push(JSON.parse(line)) }
+    }
+  })
+
+  let onErrorCalls = 0
+  fastify.addHook('onError', async (request, reply, error) => {
+    onErrorCalls++
+    t.assert.strictEqual(error.code, 'FST_ERR_HANDLER_TIMEOUT')
+    // The handler completes while this hook is running.
+    await immediate()
+    await immediate()
+  })
+
+  // Cooperative cancellation: the handler rejects as soon as the signal aborts.
+  fastify.get('/rejects', async (request) => {
+    await sleep(60000, null, { signal: request.signal })
+  })
+  fastify.get('/resolves', async (request) => {
+    await once(request.signal, 'abort')
+    return { ok: 1 }
+  })
+  fastify.get('/resolves-undefined', async (request) => {
+    await once(request.signal, 'abort')
+  })
+  fastify.get('/sends', (request, reply) => {
+    request.signal.addEventListener('abort', () => {
+      process.nextTick(() => reply.send({ ok: 1 }))
+    }, { once: true })
+  })
+
+  for (const url of ['/rejects', '/resolves', '/resolves-undefined', '/sends']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 503, url)
+    t.assert.strictEqual(res.json().code, 'FST_ERR_HANDLER_TIMEOUT', url)
+  }
+  t.assert.strictEqual(onErrorCalls, 4)
+
+  // The error of the handler is not lost.
+  const rejection = logs.find(log => log.err?.name === 'AbortError')
+  t.assert.strictEqual(rejection.msg, 'Promise errored, but reply.sent = true was set')
+})
+
+test('handlerTimeout discards the handler result while an async error handler produces the timeout response', async t => {
+  t.plan(4)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  fastify.setErrorHandler(async (error, request, reply) => {
+    // The handler completes while this error handler is running.
+    await immediate()
+    reply.code(504)
+    return { error: 'Gateway Timeout', code: error.code }
+  })
+
+  fastify.get('/rejects', async (request) => {
+    await sleep(60000, null, { signal: request.signal })
+  })
+  fastify.get('/resolves', async (request) => {
+    await once(request.signal, 'abort')
+    return { ok: 1 }
+  })
+
+  for (const url of ['/rejects', '/resolves']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 504, url)
+    t.assert.deepStrictEqual(res.json(), { error: 'Gateway Timeout', code: 'FST_ERR_HANDLER_TIMEOUT' }, url)
+  }
+})
+
+test('handlerTimeout discards a lifecycle error raised while the onError hooks of the timeout run', async t => {
+  t.plan(4)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  // The discarded error must not make the payload sent by the route error
+  // handler look like an error, which would pass it on to this one.
+  const forwarded = []
+  fastify.setErrorHandler((error, request, reply) => {
+    forwarded.push(error)
+    reply.send(error)
+  })
+
+  let handlerCalled = false
+  fastify.get('/', {
+    preHandler: (request, reply, done) => {
+      // Fail only after the handler timeout has taken over the reply.
+      request.signal.addEventListener('abort', () => {
+        process.nextTick(done, new Error('late'))
+      }, { once: true })
+    },
+    onError: async () => {
+      await immediate()
+    },
+    errorHandler: (error, request, reply) => {
+      reply.code(504).send({ error: 'Gateway Timeout', code: error.code })
+    }
+  }, async () => {
+    handlerCalled = true
+  })
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.statusCode, 504)
+  t.assert.deepStrictEqual(res.json(), { error: 'Gateway Timeout', code: 'FST_ERR_HANDLER_TIMEOUT' })
+  t.assert.deepStrictEqual(forwarded, [])
+  t.assert.strictEqual(handlerCalled, false)
+})
+
+test('handlerTimeout response can still fail in a hook and reach the next error handler', async t => {
+  t.plan(3)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let errorHandlerCalls = 0
+  fastify.setErrorHandler((error, request, reply) => {
+    errorHandlerCalls++
+    reply.code(504).send({ error: 'Gateway Timeout', code: error.code })
+  })
+
+  fastify.get('/', {
+    preSerialization: async () => {
+      throw new Error('preSerialization failed')
+    }
+  }, async (request) => {
+    await once(request.signal, 'abort')
+  })
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(errorHandlerCalls, 1)
+  t.assert.strictEqual(res.statusCode, 504)
+  t.assert.strictEqual(res.json().message, 'preSerialization failed')
+})
+
+test('handlerTimeout does not send its response once a stream has answered', async t => {
+  t.plan(4)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  // Defers every response, the one of the timeout included.
+  fastify.addHook('onSend', (request, reply, payload, done) => {
+    setImmediate(done, null, payload)
+  })
+
+  // Both streams are piped to the response, but they have written nothing
+  // when the timeout fires.
+  fastify.get('/fails', (request, reply) => {
+    // Fails as soon as the signal aborts: the error is the response.
+    reply.send(Readable.from((async function * () {
+      await sleep(60000, null, { signal: request.signal })
+      yield 'never'
+    })()))
+  })
+  fastify.get('/writes', (request, reply) => {
+    const stream = new Readable({ read () {} })
+    request.signal.addEventListener('abort', () => {
+      // Starts writing before the timeout response is out of its hook.
+      process.nextTick(() => {
+        stream.push('late')
+        setImmediate(() => stream.push(null))
+      })
+    }, { once: true })
+    reply.send(stream)
+  })
+  fastify.get('/after', async () => ({ ok: true }))
+
+  for (const url of ['/fails', '/writes']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 503, url)
+
+    // The onSend hook of the timeout response completes after the answer.
+    await immediate()
+    const after = await fastify.inject({ method: 'GET', url: '/after' })
+    t.assert.strictEqual(after.statusCode, 200, url)
+  }
+})
+
+test('handlerTimeout does not send its response once the reply is hijacked', async t => {
+  t.plan(2)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let releaseTimeoutResponse
+  fastify.get('/', {
+    onSend: (request, reply, payload, done) => {
+      // The timeout response: hold it until the handler has hijacked the reply.
+      releaseTimeoutResponse = () => done(null, payload)
+    }
+  }, (request, reply) => {
+    request.signal.addEventListener('abort', async () => {
+      // Let the timeout response reach its onSend hook first.
+      await immediate()
+      reply.hijack()
+      releaseTimeoutResponse()
+      // Nothing was written in between: the hijacked reply is intact.
+      await immediate()
+      reply.raw.writeHead(200, { 'content-type': 'text/plain' })
+      reply.raw.end('hijacked')
+    }, { once: true })
+  })
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.strictEqual(res.payload, 'hijacked')
+})
+
+test('handlerTimeout releases the streams it discards', async t => {
+  t.plan(27)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  const released = []
+  function nodeStream (url) {
+    // Reports an error when it is destroyed before its end, as the response
+    // body of an HTTP client does: nothing else is listening for it.
+    return new Readable({
+      read () {},
+      destroy (err, callback) {
+        released.push(url)
+        callback(err ?? new Error('aborted'))
+      }
+    })
+  }
+  function webStream (url) {
+    return new ReadableStream({
+      cancel () {
+        released.push(url)
+      }
+    })
+  }
+
+  // The stream is still going through the onSend hooks when the timeout fires.
+  fastify.get('/in-hooks', {
+    onSend: async (request, reply, payload) => {
+      if (request.signal.aborted === false) {
+        // The response of the handler: complete after the timeout response.
+        await once(request.signal, 'abort')
+        await immediate()
+      }
+    }
+  }, (request, reply) => {
+    reply.send(nodeStream(request.url))
+  })
+
+  // An onSend hook replaces the payload with a stream after the timeout fired.
+  fastify.get('/from-hooks', {
+    onSend: (request, reply, payload, done) => {
+      if (request.signal.aborted === true) {
+        // The timeout response.
+        done(null, payload)
+        return
+      }
+      request.signal.addEventListener('abort', () => {
+        setImmediate(() => done(null, nodeStream(request.url)))
+      }, { once: true })
+    }
+  }, async () => 'text')
+
+  // The stream is sent while the onError hooks of the timeout are running.
+  fastify.get('/sent', {
+    onError: async () => {
+      await immediate()
+    }
+  }, (request, reply) => {
+    request.signal.addEventListener('abort', () => {
+      process.nextTick(() => reply.send(nodeStream(request.url)))
+    }, { once: true })
+  })
+
+  // The stream is returned by the handler after the timeout has fired.
+  fastify.get('/returned', async (request) => {
+    await once(request.signal, 'abort')
+    return nodeStream(request.url)
+  })
+  fastify.get('/returned-web', async (request) => {
+    await once(request.signal, 'abort')
+    return webStream(request.url)
+  })
+  fastify.get('/returned-response', async (request) => {
+    await once(request.signal, 'abort')
+    return new Response(webStream(request.url))
+  })
+
+  // Nothing is sent, or a response without a body: there is nothing to release.
+  fastify.get('/sent-nothing', {
+    onError: async () => {
+      await immediate()
+    }
+  }, (request, reply) => {
+    request.signal.addEventListener('abort', () => {
+      process.nextTick(() => reply.send())
+    }, { once: true })
+  })
+  fastify.get('/returned-empty-response', async (request) => {
+    await once(request.signal, 'abort')
+    return new Response(null)
+  })
+
+  // Cancelling a locked stream fails: there is nothing to release.
+  fastify.get('/returned-locked', async (request) => {
+    await once(request.signal, 'abort')
+    const stream = webStream(request.url)
+    stream.getReader()
+    return stream
+  })
+
+  const nothingToRelease = ['/sent-nothing', '/returned-empty-response', '/returned-locked']
+  const urls = ['/in-hooks', '/from-hooks', '/sent', '/returned', '/returned-web', '/returned-response']
+  for (const url of urls.concat(nothingToRelease)) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 503, url)
+    t.assert.strictEqual(res.json().code, 'FST_ERR_HANDLER_TIMEOUT', url)
+
+    // Let the stream be discarded, and report its error if it has one.
+    await immediate()
+    await immediate()
+    t.assert.deepStrictEqual(released.splice(0), nothingToRelease.includes(url) ? [] : [url])
+  }
+})
+
+test('handlerTimeout discards what the handler sends while the onError hooks of an error sent by an abort listener run', async t => {
+  t.plan(7)
+
+  const fastify = Fastify({ handlerTimeout: 50 })
+
+  let onErrorCalls = 0
+  fastify.addHook('onError', async () => {
+    onErrorCalls++
+    // The handler completes while this hook is running.
+    await immediate()
+    await immediate()
+  })
+
+  // The listener answers before the timeout does: its error is the response.
+  function sendOnAbort (request, reply) {
+    request.signal.addEventListener('abort', () => {
+      reply.send(new Error('sent by the abort listener'))
+    }, { once: true })
+  }
+
+  fastify.get('/rejects', async (request, reply) => {
+    sendOnAbort(request, reply)
+    await sleep(60000, null, { signal: request.signal })
+  })
+  fastify.get('/resolves', async (request, reply) => {
+    sendOnAbort(request, reply)
+    await once(request.signal, 'abort')
+    return { ok: 1 }
+  })
+  fastify.get('/sends', (request, reply) => {
+    sendOnAbort(request, reply)
+    request.signal.addEventListener('abort', () => {
+      process.nextTick(() => reply.send({ ok: 1 }))
+    }, { once: true })
+  })
+
+  for (const url of ['/rejects', '/resolves', '/sends']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 500, url)
+    t.assert.strictEqual(res.json().message, 'sent by the abort listener', url)
+  }
+  t.assert.strictEqual(onErrorCalls, 3)
+})
+
+test('handlerTimeout keeps FST_ERR_SEND_INSIDE_ONERR when the client aborted the signal', async t => {
+  t.plan(2)
+
+  const fastify = Fastify({ handlerTimeout: 60000 })
+  t.after(() => fastify.close())
+
+  let sendCompleted
+  const sendResult = new Promise(resolve => { sendCompleted = resolve })
+  fastify.addHook('onError', async (request, reply) => {
+    try {
+      reply.send('sent by the onError hook')
+      sendCompleted(null)
+    } catch (err) {
+      sendCompleted(err)
+    }
+  })
+
+  fastify.get('/', async (request) => {
+    // The client goes away: the signal is aborted, but not by the timeout.
+    socket.destroy()
+    await once(request.signal, 'abort')
+    t.assert.notStrictEqual(request.signal.reason?.code, 'FST_ERR_HANDLER_TIMEOUT')
+    throw new Error('the client is gone')
+  })
+
+  await fastify.listen({ port: 0 })
+  const socket = net.connect(fastify.server.address().port)
+  socket.on('error', () => {})
+  socket.write('GET / HTTP/1.1\r\nHost: localhost\r\n\r\n')
+
+  const err = await sendResult
+  t.assert.strictEqual(err?.code, 'FST_ERR_SEND_INSIDE_ONERR')
 })

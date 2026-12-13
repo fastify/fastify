@@ -1,5 +1,5 @@
 import { BuildCompilerFromPool, ValidatorFactory } from '@fastify/ajv-compiler'
-import { SerializerFactory } from '@fastify/fast-json-stringify-compiler'
+import { Options as FJSOptions, SerializerFactory } from '@fastify/fast-json-stringify-compiler'
 import { FastifyInstance, SafePromiseLike } from '../fastify'
 /**
  * Schemas in Fastify follow the JSON-Schema standard. For this reason
@@ -55,6 +55,7 @@ export interface FastifySchemaControllerOptions {
     buildSerializer?: SerializerFactory;
   };
   validatorOptions?: Parameters<BuildCompilerFromPool>[1];
+  serializerOptions?: FJSOptions | Record<string, unknown>;
 }
 
 export type SchemaErrorDataVar = 'body' | 'headers' | 'params' | 'querystring'

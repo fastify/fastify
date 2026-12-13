@@ -22,6 +22,7 @@
     - [FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_OBJ](#fst_err_ajv_custom_options_opt_not_obj)
     - [FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_ARR](#fst_err_ajv_custom_options_opt_not_arr)
     - [FST_ERR_AJV_OPT_REMOVED](#fst_err_ajv_opt_removed)
+    - [FST_ERR_SERIALIZER_OPTS_REMOVED](#fst_err_serializer_opts_removed)
     - [FST_ERR_CTP_ALREADY_PRESENT](#fst_err_ctp_already_present)
     - [FST_ERR_CTP_INVALID_TYPE](#fst_err_ctp_invalid_type)
     - [FST_ERR_CTP_EMPTY_TYPE](#fst_err_ctp_empty_type)
@@ -389,6 +390,7 @@ Below is a table with all the error codes used by Fastify.
 | <a id="fst_err_ajv_custom_options_opt_not_obj">FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_OBJ</a> | schemaController.validatorOptions.customOptions wrongly specified. | schemaController.validatorOptions.customOptions option should be an object. | [#4554](https://github.com/fastify/fastify/pull/4554) |
 | <a id="fst_err_ajv_custom_options_opt_not_arr">FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_ARR</a> | schemaController.validatorOptions.plugins option wrongly specified. | schemaController.validatorOptions.plugins option should be an array. | [#4554](https://github.com/fastify/fastify/pull/4554) |
 | <a id="fst_err_ajv_opt_removed">FST_ERR_AJV_OPT_REMOVED</a> | The `ajv` option has been removed. | Move the `ajv` option to `schemaController.validatorOptions`. | - |
+| <a id="fst_err_serializer_opts_removed">FST_ERR_SERIALIZER_OPTS_REMOVED</a> | The `serializerOpts` option has been removed. | Move the `serializerOpts` option to `schemaController.serializerOptions`. | - |
 | <a id="fst_err_ctp_already_present">FST_ERR_CTP_ALREADY_PRESENT</a> | The parser for this content type was already registered. | Use a different content type or delete the already registered parser. | [#1168](https://github.com/fastify/fastify/pull/1168) |
 | <a id="fst_err_ctp_invalid_type">FST_ERR_CTP_INVALID_TYPE</a> | `Content-Type` wrongly specified | The `Content-Type` should be a string. | [#1168](https://github.com/fastify/fastify/pull/1168) |
 | <a id="fst_err_ctp_empty_type">FST_ERR_CTP_EMPTY_TYPE</a> | `Content-Type` is an empty string. | `Content-Type` cannot be an empty string. | [#1168](https://github.com/fastify/fastify/pull/1168) |

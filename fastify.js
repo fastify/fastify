@@ -454,6 +454,21 @@ function fastify (serverOptions) {
     })
   })
 
+  // Removing a separate one-time listener for every route is quadratic.
+  // Use one queue to preserve the order of routes and not-found handlers.
+  const preReadyCallbacks = []
+  function onPreReady (callback) {
+    preReadyCallbacks.push(callback)
+  }
+
+  avvio.once('preReady', () => {
+    try {
+      for (const callback of preReadyCallbacks) callback()
+    } finally {
+      preReadyCallbacks.length = 0
+    }
+  })
+
   // Create route event (bad URL, max param length, etc) context
   const routeEventContext = new Context({
     server: fastify,
@@ -465,7 +480,7 @@ function fastify (serverOptions) {
   fourOhFour.arrange404(fastify)
 
   router.setup(options, {
-    avvio,
+    onPreReady,
     fourOhFour,
     hasLogger,
     setupResponseListeners,
@@ -754,7 +769,7 @@ function fastify (serverOptions) {
   function setNotFoundHandler (opts, handler) {
     throwIfAlreadyStarted('Cannot call "setNotFoundHandler"!')
 
-    fourOhFour.setNotFoundHandler.call(this, opts, handler, avvio, router.routeHandler)
+    fourOhFour.setNotFoundHandler.call(this, opts, handler, onPreReady, router.routeHandler)
     return this
   }
 

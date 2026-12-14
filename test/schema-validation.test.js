@@ -1407,7 +1407,7 @@ test('Custom validator builder override by custom validator compiler in child in
   t.assert.strictEqual(two.statusCode, 200)
 })
 
-test('415 when no content type is provided', async t => {
+test('Schema validation when no content type is provided', async t => {
   // this case should not be happened in normal use-case,
   // it is added for the completeness of code branch
   const fastify = Fastify()
@@ -1445,8 +1445,86 @@ test('415 when no content type is provided', async t => {
     },
     body: { invalid: 'string' }
   })
-  t.assert.strictEqual(invalid.statusCode, 415)
-  t.assert.strictEqual(invalid.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+  t.assert.strictEqual(invalid.statusCode, 200)
+})
+
+test('No 415 for a DELETE without a content type and a body', async t => {
+  const fastify = Fastify()
+  fastify.delete('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: schemaArtist }
+        }
+      }
+    }
+  }, async (req) => ({ hasBody: req.body !== undefined }))
+
+  const res = await fastify.inject({ method: 'DELETE', url: '/' })
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { hasBody: false })
+})
+
+test('No 415 for a POST without a content type and a body', async t => {
+  const fastify = Fastify()
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: schemaArtist }
+        }
+      }
+    }
+  }, async (req) => ({ hasBody: req.body !== undefined }))
+
+  const res = await fastify.inject({ method: 'POST', url: '/' })
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { hasBody: false })
+})
+
+test('415 for a DELETE with a content type that is not in the content map', async t => {
+  const fastify = Fastify()
+  fastify.delete('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: schemaArtist }
+        }
+      }
+    }
+  }, async () => t.assert.fail('the handler must not be reached'))
+
+  const res = await fastify.inject({
+    method: 'DELETE',
+    url: '/',
+    headers: { 'content-type': 'text/plain' },
+    body: 'AAAAAAAA'
+  })
+  t.assert.strictEqual(res.statusCode, 415)
+  t.assert.strictEqual(res.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+})
+
+test('415 for a body without a content type on a route with a content map', async t => {
+  const fastify = Fastify()
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: schemaArtist }
+        }
+      }
+    }
+  }, async () => t.assert.fail('the handler must not be reached'))
+
+  // Without a catch-all parser, the content type parser rejects the body
+  // before validation runs.
+  const res = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    body: '{"name":"michelangelo","work":"sculptor"}'
+  })
+  t.assert.strictEqual(res.statusCode, 415)
+  t.assert.strictEqual(res.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
 })
 
 test('Schema validation will not be bypass by different content type', async t => {

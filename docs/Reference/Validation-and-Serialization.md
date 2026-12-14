@@ -274,12 +274,19 @@ fastify.post('/the/url', {
 ```
 
 > ⚠ Warning:
-> When the request `Content-Type` does not match any key in the schema
-> `content` map, Fastify rejects the request with a
+> When the request has a `Content-Type` header that does not match any key in
+> the schema `content` map, Fastify rejects the request with a
 > `415 Unsupported Media Type` error (`FST_ERR_CTP_INVALID_MEDIA_TYPE`).
 > This also applies when using [custom content type parsers](./ContentTypeParser.md):
-> the parsed body is validated **only** when the request content type matches a
+> the parsed body is accepted **only** when the request content type matches a
 > key in the schema `content` map.
+>
+> Requests without a `Content-Type` header, such as a `DELETE` or `POST` without
+> a body, are not rejected: body validation is skipped and the handler receives
+> `request.body` as `undefined`. A request that has a body but no `Content-Type`
+> is rejected with `415` by the content type parser, unless a
+> [catch-all](./ContentTypeParser.md#catch-all) parser is registered. In that
+> case the body is parsed but **not validated**.
 >
 > Schema selection uses an exact match on the request's
 > [essence MIME type](https://mimesniff.spec.whatwg.org/#mime-type-miscellaneous)

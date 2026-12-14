@@ -63,6 +63,22 @@ test('validate rejects a body without a matching content-type schema', t => {
   t.assert.strictEqual(err.statusCode, 415)
 })
 
+test('validate skips a content-type body schema when the request has no media type', t => {
+  const context = {
+    [symbols.bodySchema]: {
+      'application/json': () => t.assert.fail('no schema must be selected')
+    }
+  }
+  const request = {
+    mediaType: undefined,
+    get body () {
+      t.assert.fail('an unvalidated body must not be read')
+    }
+  }
+
+  t.assert.strictEqual(validation.validate(context, request), false)
+})
+
 test('validate passes null for an undefined request part and preserves other values', t => {
   for (const value of [undefined, null, false, 0, '']) {
     let calls = 0

@@ -23,10 +23,13 @@ request](./Request.md) object, accessible via `request.body`.
 > **Important:** When using a body schema with the
 > [`content`](./Validation-and-Serialization.md#body-content-type-validation)
 > property to validate per content type, only content types listed in the schema
-> will be validated. If you add a custom content type parser but do not include
-> its content type in the body schema's `content` property, the incoming data
-> will be parsed but then rejected with a
-> `415 Unsupported Media Type` error.
+> are accepted. If you add a custom content type parser but do not include
+> its content type in the body schema's `content` property, requests with that
+> `Content-Type` will be parsed but then rejected with a
+> `415 Unsupported Media Type` error. Requests without a `Content-Type` header
+> are not rejected by this check and their body is not validated. Without a
+> [catch-all](#catch-all) parser, such requests only reach validation when they
+> have no body.
 
 Note that for `GET` and `HEAD` requests, the payload is never parsed. For
 `OPTIONS` and `DELETE` requests, the payload is parsed only if a valid
@@ -43,11 +46,12 @@ parsed.
 >
 > Additionally, if the route uses per-content-type body validation via
 > `schema.body.content`, the schema is selected by an **exact match** on the
-> essence MIME type, not by the parser's regex. A regex parser that accepts
-> content types with no matching key in the `content` schema map will result
-> in those requests **not being validated**. Ensure every content type matched
-> by the regex has a corresponding entry in the schema's `content` map. See
-> [Validation and Serialization](./Validation-and-Serialization.md) for details.
+> essence MIME type, not by the parser's regex. Requests accepted by a regex
+> parser with no matching key in the `content` schema map are parsed but then
+> rejected with a `415 Unsupported Media Type` error. Ensure every content type
+> matched by the regex has a corresponding entry in the schema's `content` map.
+> See [Validation and Serialization](./Validation-and-Serialization.md) for
+> details.
 
 > ℹ️ Note:
 > Fastify validates the request's `Content-Type` header before selecting a body

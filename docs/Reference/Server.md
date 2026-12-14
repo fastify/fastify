@@ -1099,9 +1099,9 @@ the route is registered.
 ### `onBadUrl`
 <a id="on-bad-url"></a>
 
-Fastify uses [find-my-way](https://github.com/delvedor/find-my-way) which supports
-the use case of a badly formatted URL (e.g. `/hello/%world`). By default, find-my-way
-will invoke the `defaultRoute`, unless you specify the `onBadUrl` option.
+Fastify uses [find-my-way](https://github.com/delvedor/find-my-way), which can
+handle a badly formatted URL (e.g. `/hello/%world`). By default, find-my-way
+invokes the `defaultRoute` unless you specify the `onBadUrl` option.
 
 ```js
 const fastify = require('fastify')({
@@ -1120,8 +1120,8 @@ objects and do not provide Fastify's decorated helpers.
 ### `onMaxParamLength`
 <a id="on-max-param-length"></a>
 
-Fastify uses [find-my-way](https://github.com/delvedor/find-my-way) which supports
-the use case of providing a custom handler when `maxParamLength` is exceeded.
+Fastify uses [find-my-way](https://github.com/delvedor/find-my-way), which lets
+you provide a custom handler when `maxParamLength` is exceeded.
 
 ```js
 const fastify = require('fastify')({

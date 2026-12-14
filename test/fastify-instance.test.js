@@ -113,6 +113,18 @@ test('fastify instance throws when the removed ajv option is set', t => {
   })
 })
 
+test('fastify instance throws when the removed serializerOpts option is set', t => {
+  t.plan(1)
+  t.assert.throws(() => Fastify({
+    serializerOpts: {
+      rounding: 'ceil'
+    }
+  }), {
+    code: 'FST_ERR_SERIALIZER_OPTS_REMOVED',
+    message: 'The serializerOpts option has been removed. Use schemaController.serializerOptions instead.'
+  })
+})
+
 test('fastify instance should contain default errorHandler', t => {
   t.plan(3)
   const fastify = Fastify()

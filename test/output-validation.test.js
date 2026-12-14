@@ -130,11 +130,13 @@ test('start server and run tests', async (t) => {
   })
 
   await test('shorthand - 400', async (t) => {
+    // The route only declares a 200 response schema, so replying 400 fails
+    // closed instead of sending the payload unfiltered.
     const result = await fetch(fastifyServer + '/400')
     t.assert.ok(!result.ok)
-    t.assert.strictEqual(result.status, 400)
+    t.assert.strictEqual(result.status, 500)
     const body = await result.text()
     t.assert.strictEqual(result.headers.get('content-length'), '' + body.length)
-    t.assert.deepStrictEqual(JSON.parse(body), { hello: 'DOOM' })
+    t.assert.strictEqual(JSON.parse(body).code, 'FST_ERR_MISSING_STATUS_SERIALIZATION_FN')
   })
 })

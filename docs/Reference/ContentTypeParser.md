@@ -25,7 +25,7 @@ request](./Request.md) object, accessible via `request.body`.
 > property to validate per content type, only content types listed in the schema
 > are accepted. If you add a custom content type parser but do not include its
 > content type in the body schema's `content` property, the request will be
-> rejected with a `415 Unsupported Media Type` response.
+> rejected with a `415 Unsupported Media Type` response before the parser runs.
 
 Note that for `GET` and `HEAD` requests, the payload is never parsed. For
 `OPTIONS` and `DELETE` requests, the payload is parsed only if a valid

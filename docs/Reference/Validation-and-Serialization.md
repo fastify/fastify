@@ -9,7 +9,8 @@ A body schema without a [`content`](#body-content-type-validation) property is
 applied to every successfully parsed request body, regardless of its content
 type. Use the `content` property to specify different schemas per content type.
 When the body schema defines a `content` field, it must enumerate all content
-types the application expects the route to accept.
+types the route accepts: a request body with any other content type is rejected
+with a `415 Unsupported Media Type` response.
 
 All examples use the
 [JSON Schema Draft 7](https://json-schema.org/draft-07)
@@ -272,6 +273,8 @@ For `body` schema, it is further possible to differentiate the schema per conten
 type by nesting the schemas inside `content` property. The schema validation
 will be applied based on the `Content-Type` header in the request.
 
+The keys of the `content` map are the only content types the route accepts:
+
 ```js
 fastify.post('/the/url', {
   schema: {
@@ -290,9 +293,24 @@ fastify.post('/the/url', {
 }, handler)
 ```
 
-To reject a content type that a registered parser accepts, map it to the
+- A request whose `Content-Type` is not a key of the map, including one that
+  sends a body without a `Content-Type` header, is rejected with a
+  `415 Unsupported Media Type` response
+  ([`FST_ERR_CTP_INVALID_MEDIA_TYPE`](./Errors.md#fst_err_ctp_invalid_media_type))
+  before its body is parsed. The `onRequest` and `preParsing` hooks still run,
+  but the content type parser, the `preValidation` hooks, schema validation,
+  [`attachValidation`](#error-handling) and the route handler never see it.
+- A request without a body and without a `Content-Type` header (for example a
+  `DELETE` or an empty `POST`) is not rejected. Its body is not validated and
+  `request.body` is `undefined`.
+- A `QUERY` request without a `Content-Type` header is always rejected with a
+  `400 Bad Request` response, as required by the `QUERY` method.
+
+A content type can also be mapped to the
 [boolean schema](https://json-schema.org/draft/2020-12/json-schema-core#section-4.3.2)
-`false`, which always fails validation:
+`false`, which always fails validation. Unlike an unlisted content type, its
+body is parsed first and the request is rejected with a `400 Bad Request`
+validation error:
 
 ```js
 fastify.post('/the/url', {
@@ -302,7 +320,7 @@ fastify.post('/the/url', {
         'application/json': {
           schema: { type: 'object' }
         },
-        // text/plain is parsed by default: reject it with a 400 error
+        // text/plain bodies are parsed, then rejected with a 400 error
         'text/plain': {
           schema: false
         }
@@ -314,16 +332,17 @@ fastify.post('/the/url', {
 
 > ⚠ Warning:
 > When using [custom content type parsers](./ContentTypeParser.md), the request
-> content type must match a key in the schema `content` map. Requests without a
-> matching schema, including requests without a `Content-Type` header, are
-> rejected with a `415 Unsupported Media Type` response.
+> content type must match a key in the schema `content` map. Request bodies
+> without a matching schema, including bodies sent without a `Content-Type`
+> header, are rejected with a `415 Unsupported Media Type` response before they
+> are parsed.
 >
 > Schema selection uses an exact match on the request's
 > [essence MIME type](https://mimesniff.spec.whatwg.org/#mime-type-miscellaneous)
 > (for example, `application/json`). If a parser is registered with a regular
 > expression (for example, `/^application\/.*json$/`), the parser can accept
 > more content types than the `content` map covers. Requests in that gap are
-> rejected.
+> rejected with a `415 Unsupported Media Type` response.
 >
 > Ensure every content type accepted by the parser has a corresponding key in
 > the `content` map, or use a body schema without `content` when the same schema
@@ -342,7 +361,7 @@ fastify.post('/the/url', {
 >         'application/json': {
 >           schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
 >         },
->         // Without this entry, application/yaml requests will NOT be validated
+>         // Without this entry, application/yaml requests are rejected with 415
 >         'application/yaml': {
 >           schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] }
 >         }
@@ -1014,6 +1033,13 @@ fastify.post('/', { schema, attachValidation: true }, function (req, reply) {
   }
 })
 ```
+
+`attachValidation` only applies to schema validation errors. A request whose
+content type is not listed in
+[`schema.body.content`](#body-content-type-validation) is rejected with a `415`
+response before its body is parsed and validated, so it never reaches the
+route handler, even when another part of the request, such as `params`, is
+invalid too.
 
 #### `schemaErrorFormatter`
 

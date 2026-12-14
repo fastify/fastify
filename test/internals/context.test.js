@@ -44,17 +44,18 @@ test('route contexts share the same shape whatever schemas they declare', async 
   app.get('/params/:a', { schema: { params: schema } }, handler)
   app.get('/headers', { schema: { headers: schema } }, handler)
   app.post('/body', { schema: { body: schema } }, handler)
+  app.post('/body-content', { schema: { body: { content: { 'application/json': { schema } } } } }, handler)
   app.get('/response', { schema: { response: { 200: schema } } }, handler)
   app.get('/hooks', { preParsing: (req, reply, payload, done) => done(null, payload), preValidation: (req, reply, done) => done() }, handler)
 
-  for (const [method, url] of [['GET', '/none'], ['GET', '/querystring'], ['GET', '/params/a'], ['GET', '/headers'], ['POST', '/body'], ['GET', '/response'], ['GET', '/hooks']]) {
+  for (const [method, url] of [['GET', '/none'], ['GET', '/querystring'], ['GET', '/params/a'], ['GET', '/headers'], ['POST', '/body'], ['POST', '/body-content'], ['GET', '/response'], ['GET', '/hooks']]) {
     await app.inject({ method, url, payload: method === 'POST' ? { a: 'x' } : undefined })
   }
 
   // The same own keys in the same order mean the same hidden class, so the
   // per-request property accesses on the context stay monomorphic.
   const expected = Reflect.ownKeys(contexts[0])
-  t.assert.strictEqual(contexts.length, 7)
+  t.assert.strictEqual(contexts.length, 8)
   for (const context of contexts) {
     t.assert.deepStrictEqual(Reflect.ownKeys(context), expected)
   }

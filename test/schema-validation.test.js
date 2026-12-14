@@ -321,9 +321,12 @@ test('Reject a content type explicitly with a `false` schema', async t => {
 
 test('Reject content types accepted by RegExp and catch-all parsers but absent from the schema', async t => {
   const fastify = Fastify()
+  let parserCalls = 0
+  let preValidationCalls = 0
   let handlerCalls = 0
 
   const jsonParser = (_request, body, done) => {
+    parserCalls++
     done(null, JSON.parse(body))
   }
   fastify.addContentTypeParser(/^application\/.+\+json$/, { parseAs: 'string' }, jsonParser)
@@ -339,7 +342,8 @@ test('Reject content types accepted by RegExp and catch-all parsers but absent f
           }
         }
       }
-    }
+    },
+    preValidation: async () => { preValidationCalls++ }
   }, async function (req, reply) {
     handlerCalls++
     return reply.send(req.body)
@@ -357,10 +361,176 @@ test('Reject content types accepted by RegExp and catch-all parsers but absent f
     t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
   }
 
-  const response = await fastify.inject({ method: 'POST', url: '/' })
+  // The catch-all parser would otherwise parse a body sent without a
+  // Content-Type header.
+  const response = await fastify.inject({
+    url: '/',
+    method: 'POST',
+    payload: JSON.stringify({ name: 'michelangelo' })
+  })
   t.assert.strictEqual(response.statusCode, 415)
   t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+
+  t.assert.strictEqual(parserCalls, 0)
+  t.assert.strictEqual(preValidationCalls, 0)
   t.assert.strictEqual(handlerCalls, 0)
+})
+
+test('Reject an unlisted content type even when params are invalid and attachValidation is set', async t => {
+  for (const async of [false, true]) {
+    await t.test(async ? 'async params validator' : 'default params validator', async t => {
+      const fastify = Fastify()
+      let handlerCalls = 0
+      const asyncParamsCompiler = ({ httpPart }) => {
+        if (httpPart === 'params') {
+          return async () => { throw new Error('params/id must be integer') }
+        }
+        return () => true
+      }
+
+      fastify.post('/p/:id', {
+        attachValidation: true,
+        schema: {
+          params: {
+            type: 'object',
+            properties: { id: { type: 'integer' } }
+          },
+          body: {
+            content: {
+              'application/json': { schema: { type: 'object' } }
+            }
+          }
+        },
+        validatorCompiler: async ? asyncParamsCompiler : undefined
+      }, async (req) => {
+        handlerCalls++
+        return { body: req.body, validationError: req.validationError?.message }
+      })
+
+      const unsupported = await fastify.inject({
+        method: 'POST',
+        url: '/p/notanint',
+        headers: { 'content-type': 'text/plain' },
+        payload: 'evil'
+      })
+      t.assert.strictEqual(unsupported.statusCode, 415)
+      t.assert.strictEqual(unsupported.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+
+      const missing = await fastify.inject({
+        method: 'POST',
+        url: '/p/notanint',
+        payload: 'evil'
+      })
+      t.assert.strictEqual(missing.statusCode, 415)
+      t.assert.strictEqual(missing.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+
+      t.assert.strictEqual(handlerCalls, 0)
+
+      // A listed content type still reaches the handler with the params error.
+      const listed = await fastify.inject({
+        method: 'POST',
+        url: '/p/notanint',
+        payload: { hello: 'world' }
+      })
+      t.assert.strictEqual(listed.statusCode, 200)
+      t.assert.deepStrictEqual(listed.json(), { body: { hello: 'world' }, validationError: 'params/id must be integer' })
+      t.assert.strictEqual(handlerCalls, 1)
+    })
+  }
+})
+
+test('Reject malformed JSON with 415 when only text/plain is listed', async t => {
+  const fastify = Fastify()
+
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'text/plain': { schema: { type: 'string' } }
+        }
+      }
+    }
+  }, async (req) => req.body)
+
+  const response = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'application/json' },
+    payload: '{"malformed'
+  })
+  t.assert.strictEqual(response.statusCode, 415)
+  t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+})
+
+test('Accept requests without a body on routes with a content map', async t => {
+  const fastify = Fastify()
+  const schema = {
+    body: {
+      content: {
+        'application/json': { schema: schemaArtist }
+      }
+    }
+  }
+  const handler = async (req) => ({ hasBody: req.body !== undefined })
+
+  fastify.post('/', { schema }, handler)
+  fastify.delete('/', { schema }, handler)
+
+  for (const method of ['POST', 'DELETE']) {
+    const response = await fastify.inject({ method, url: '/' })
+    t.assert.strictEqual(response.statusCode, 200)
+    t.assert.deepStrictEqual(response.json(), { hasBody: false })
+
+    const empty = await fastify.inject({ method, url: '/', headers: { 'content-length': '0' } })
+    t.assert.strictEqual(empty.statusCode, 200)
+    t.assert.deepStrictEqual(empty.json(), { hasBody: false })
+  }
+
+  // A Content-Type header still has to be listed, even with an empty body.
+  const response = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'text/plain', 'content-length': '0' }
+  })
+  t.assert.strictEqual(response.statusCode, 415)
+  t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+})
+
+test('QUERY requests on routes with a content map', async t => {
+  const fastify = Fastify()
+
+  fastify.query('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: { type: 'object' } }
+        }
+      }
+    }
+  }, async (req) => req.body)
+
+  // QUERY always requires a Content-Type, whatever the route schema says.
+  const missing = await fastify.inject({ method: 'QUERY', url: '/' })
+  t.assert.strictEqual(missing.statusCode, 400)
+  t.assert.strictEqual(missing.json().code, 'FST_ERR_ROUTE_MISSING_CONTENT_TYPE')
+
+  const unsupported = await fastify.inject({
+    method: 'QUERY',
+    url: '/',
+    headers: { 'content-type': 'text/plain' },
+    payload: 'hello'
+  })
+  t.assert.strictEqual(unsupported.statusCode, 415)
+  t.assert.strictEqual(unsupported.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+
+  const listed = await fastify.inject({
+    method: 'QUERY',
+    url: '/',
+    headers: { 'content-type': 'application/json; charset=utf-8' },
+    payload: { hello: 'world' }
+  })
+  t.assert.strictEqual(listed.statusCode, 200)
+  t.assert.deepStrictEqual(listed.json(), { hello: 'world' })
 })
 
 test('External AJV instance', (t, testDone) => {
@@ -1467,7 +1637,9 @@ test('Custom validator builder override by custom validator compiler in child in
   t.assert.strictEqual(two.statusCode, 200)
 })
 
-test('Reject a parsed body when preValidation removes its content type', async t => {
+test('Schema validation when no content type is provided', async t => {
+  // this case should not be happened in normal use-case,
+  // it is added for the completeness of code branch
   const fastify = Fastify()
 
   fastify.post('/', {
@@ -1503,8 +1675,7 @@ test('Reject a parsed body when preValidation removes its content type', async t
     },
     body: { invalid: 'string' }
   })
-  t.assert.strictEqual(invalid.statusCode, 415)
-  t.assert.strictEqual(invalid.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+  t.assert.strictEqual(invalid.statusCode, 200)
 })
 
 test('Schema validation will not be bypass by different content type', async t => {

@@ -24,7 +24,11 @@ function settlesWithin (promise) {
 function connect (fastify, t) {
   const client = http2.connect(`http://localhost:${fastify.server.address().port}`)
   client.on('error', () => {})
-  t.after(() => client.destroy())
+  // destroy the client first: fastify.close() waits for open http2 sessions
+  t.after(() => {
+    client.destroy()
+    return fastify.close()
+  })
   return client
 }
 
@@ -58,7 +62,6 @@ async function sendAfterReset (t, fastify, createPayload) {
 
 test('destroys a stream payload sent after the http2 stream was reset', async (t) => {
   const fastify = Fastify({ http2: true })
-  t.after(() => fastify.close())
 
   const payloads = await sendAfterReset(t, fastify, () => new Readable({ read () {} }))
   const payload = payloads[0]
@@ -80,7 +83,6 @@ test('logs an error the released payload emits instead of crashing', async (t) =
   }
 
   const fastify = Fastify({ http2: true, logController: new TestLogController() })
-  t.after(() => fastify.close())
 
   await sendAfterReset(t, fastify, () => {
     const payload = new Readable({ read () {} })
@@ -95,7 +97,6 @@ test('logs an error the released payload emits instead of crashing', async (t) =
 
 test('cancels a web stream payload sent after the http2 stream was reset', async (t) => {
   const fastify = Fastify({ http2: true })
-  t.after(() => fastify.close())
 
   let signalCancelled
   const cancelled = new Promise((resolve) => { signalCancelled = resolve })

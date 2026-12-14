@@ -251,6 +251,46 @@ test('Skip validation if no content type schemas', (t, testDone) => {
   })
 })
 
+test('Reject a content type explicitly with a `false` schema', async t => {
+  t.plan(5)
+
+  const fastify = Fastify()
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': {
+            schema: schemaArtist
+          },
+          'text/plain': {
+            schema: false
+          }
+        }
+      }
+    }
+  }, async function (req, reply) {
+    return reply.send(req.body)
+  })
+
+  const rejected = await fastify.inject({
+    url: '/',
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: 'AAAAAAAA'
+  })
+  t.assert.strictEqual(rejected.statusCode, 400)
+  t.assert.strictEqual(rejected.json().code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(rejected.json().message, 'body boolean schema is false')
+
+  const accepted = await fastify.inject({
+    url: '/',
+    method: 'POST',
+    body: { name: 'michelangelo', work: 'sculptor, painter, architect and poet' }
+  })
+  t.assert.strictEqual(accepted.statusCode, 200)
+  t.assert.deepStrictEqual(accepted.json(), { name: 'michelangelo', work: 'sculptor, painter, architect and poet' })
+})
+
 test('External AJV instance', (t, testDone) => {
   t.plan(5)
 

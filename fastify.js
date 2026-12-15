@@ -427,13 +427,16 @@ function fastify (serverOptions) {
           } else if (serverHasCloseAllConnections && forceCloseConnections === true) {
             instance.server.closeAllConnections()
           } else if (forceCloseConnections === true) {
-            for (const conn of fastify[kKeepAliveConnections]) {
-              // We must invoke the destroy method instead of merely unreffing
-              // the sockets. If we only unref, then the callback passed to
-              // `fastify.close` will never be invoked; nor will any of the
-              // registered `onClose` hooks.
-              conn.destroy()
-              fastify[kKeepAliveConnections].delete(conn)
+            /* istanbul ignore else */
+            if (fastify[kKeepAliveConnections]) {
+              for (const conn of fastify[kKeepAliveConnections]) {
+                // We must invoke the destroy method instead of merely unreffing
+                // the sockets. If we only unref, then the callback passed to
+                // `fastify.close` will never be invoked; nor will any of the
+                // registered `onClose` hooks.
+                conn.destroy()
+                fastify[kKeepAliveConnections].delete(conn)
+              }
             }
           }
         }

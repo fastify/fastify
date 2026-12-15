@@ -306,6 +306,21 @@ fastify.post('/the/url', {
 - A `QUERY` request without a `Content-Type` header is always rejected with a
   `400 Bad Request` response, as required by the `QUERY` method.
 
+The keys are matched by their
+[essence MIME type](https://mimesniff.spec.whatwg.org/#mime-type-miscellaneous):
+case-insensitively, ignoring parameters. The keys `'application/json'`,
+`'Application/JSON'` and `'application/json; charset=utf-8'` all match requests
+sent with `Content-Type: application/json` or
+`Content-Type: application/json; charset=utf-8`. The `content` object itself
+is left unchanged. Fastify throws
+[`FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE`](./Errors.md#fst_err_sch_content_invalid_media_type)
+at startup when a key:
+
+- is not a valid `type/subtype` media type, such as `'json'`;
+- contains a wildcard, such as `'*/*'` or `'application/*'`: unlike
+  [response schemas](#serialization), body keys must match exactly;
+- has the same essence MIME type as another key of the map.
+
 A content type can also be mapped to the
 [boolean schema](https://json-schema.org/draft/2020-12/json-schema-core#section-4.3.2)
 `false`, which always fails validation. Unlike an unlisted content type, its

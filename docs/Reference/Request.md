@@ -174,7 +174,7 @@ This operation adds new values to the request headers, accessible via
 `request.raw.headers`.
 
 For performance reasons, `Symbol('fastify.RequestAcceptVersion')` may be added
-to headers on `not found` routes.
+to the raw request (`request.raw`) on `not found` routes.
 
 > ℹ️ Note:
 > Schema validation may mutate the `request.headers` and

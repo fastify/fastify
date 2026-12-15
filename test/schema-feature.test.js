@@ -2325,3 +2325,237 @@ test('setSchemaController: custom validator instance should not mutate headers s
 
   await fastify.ready()
 })
+
+test('setSchemaController: validatorOptions.onCreate is isolated per encapsulated plugin', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async function pluginA (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        onCreate: (ajv) => {
+          ajv.addFormat('fmt-a', (v) => v === 'a')
+        }
+      }
+    })
+
+    instance.get('/a', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'fmt-a' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  fastify.register(async function pluginB (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        onCreate: (ajv) => {
+          ajv.addFormat('fmt-b', (v) => v === 'b')
+        }
+      }
+    })
+
+    instance.get('/b', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'fmt-b' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=a' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=b' })).statusCode, 400)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=b' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=a' })).statusCode, 400)
+})
+
+test('setSchemaController: validatorOptions.plugins is isolated per encapsulated plugin', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async function pluginA (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: [
+          (ajv) => ajv.addFormat('plugin-a', (v) => v === 'a')
+        ]
+      }
+    })
+
+    instance.get('/a', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'plugin-a' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  fastify.register(async function pluginB (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: [
+          (ajv) => ajv.addFormat('plugin-b', (v) => v === 'b')
+        ]
+      }
+    })
+
+    instance.get('/b', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'plugin-b' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=a' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/a?v=b' })).statusCode, 400)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=b' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/b?v=a' })).statusCode, 400)
+})
+
+test('setSchemaController: validatorOptions.plugins is applied after the root context built a validator with the defaults', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/root', {
+    schema: {
+      querystring: {
+        type: 'object',
+        properties: { v: { type: 'string' } },
+        required: ['v']
+      }
+    }
+  }, () => 'ok')
+
+  fastify.register(async function plugin (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: [
+          (ajv) => ajv.addFormat('plugin-only', (v) => v === 'ok')
+        ]
+      }
+    })
+
+    instance.get('/plugin', {
+      schema: {
+        querystring: {
+          type: 'object',
+          properties: { v: { type: 'string', format: 'plugin-only' } },
+          required: ['v']
+        }
+      }
+    }, () => 'ok')
+  })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/root?v=x' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/plugin?v=ok' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/plugin?v=ko' })).statusCode, 400)
+})
+
+test('setSchemaController: validatorOptions is inherited when not set and replaced when set', async t => {
+  const fastify = Fastify({
+    schemaController: {
+      validatorOptions: {
+        customOptions: { coerceTypes: false }
+      }
+    }
+  })
+
+  const schema = {
+    querystring: {
+      type: 'object',
+      properties: { v: { type: 'integer' } },
+      required: ['v']
+    }
+  }
+
+  fastify.get('/root', { schema }, () => 'ok')
+
+  fastify.register(async function inheritPlugin (instance) {
+    instance.setSchemaController({
+      bucket: (parentSchemas) => {
+        const store = { ...parentSchemas }
+        return {
+          add (schema) { store[schema.$id] = schema },
+          getSchema (id) { return store[id] },
+          getSchemas () { return { ...store } }
+        }
+      }
+    })
+    instance.get('/inherit', { schema }, () => 'ok')
+  })
+
+  fastify.register(async function replacePlugin (instance) {
+    instance.setSchemaController({
+      validatorOptions: {
+        plugins: []
+      }
+    })
+    instance.get('/replace', { schema }, () => 'ok')
+  })
+
+  // root: coerceTypes is disabled, so '1' is not an integer
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/root?v=1' })).statusCode, 400)
+  // validatorOptions not set: the parent's customOptions are inherited
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/inherit?v=1' })).statusCode, 400)
+  // validatorOptions set: the parent's options are replaced, the default coerceTypes applies
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/replace?v=1' })).statusCode, 200)
+})
+
+test('setSchemaController: serializerOptions is isolated per encapsulated plugin', async t => {
+  const fastify = Fastify({
+    schemaController: {
+      serializerOptions: { rounding: 'ceil' }
+    }
+  })
+
+  const responseSchema = {
+    schema: {
+      response: {
+        '2xx': { type: 'integer' }
+      }
+    }
+  }
+
+  fastify.get('/root', responseSchema, () => 4.2)
+
+  fastify.register(async function pluginA (instance) {
+    instance.setSchemaController({
+      serializerOptions: { rounding: 'floor' }
+    })
+    instance.get('/a', responseSchema, () => 4.8)
+  })
+
+  fastify.register(async function pluginB (instance) {
+    instance.get('/b', responseSchema, () => 4.2)
+  })
+
+  t.assert.strictEqual((await fastify.inject('/root')).payload, '5')
+  t.assert.strictEqual((await fastify.inject('/a')).payload, '4')
+  t.assert.strictEqual((await fastify.inject('/b')).payload, '5')
+})
+
+test('setSchemaController: serializerOptions is used by reply.serializeInput', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async function plugin (instance) {
+    instance.setSchemaController({
+      serializerOptions: { rounding: 'ceil' }
+    })
+    instance.get('/', (req, reply) => {
+      return reply.serializeInput(4.2, { type: 'integer' })
+    })
+  })
+
+  t.assert.strictEqual((await fastify.inject('/')).payload, '5')
+})

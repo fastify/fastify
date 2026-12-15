@@ -692,8 +692,9 @@ function fastify (serverOptions) {
     if (req.headers['accept-version'] !== undefined) {
       // we remove the accept-version header for performance result
       // because we do not want to go through the constraint checking
-      // the usage of symbol here to prevent any collision on custom header name
-      req.headers[kRequestAcceptVersion] = req.headers['accept-version']
+      // the value is kept on the request itself, under a symbol, so that
+      // restoring it does not need to read req.headers
+      req[kRequestAcceptVersion] = req.headers['accept-version']
       req.headers['accept-version'] = undefined
     }
     fourOhFour.router.lookup(req, res)

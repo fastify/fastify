@@ -56,7 +56,10 @@ fastify.route(options)
 * `attachValidation`: attach `validationError` to request, if there is a schema
   validation error, instead of sending the error to the error handler. The
   default [error format](https://ajv.js.org/api.html#error-objects) is the Ajv
-  one.
+  one. Requests whose content type is not listed in
+  [`schema.body.content`](./Validation-and-Serialization.md#body-content-type-validation)
+  are rejected with a `415` response before validation and never reach the
+  handler.
 * `onRequest(request, reply, done)`: a [function](./Hooks.md#onrequest) called
   as soon as a request is received, it could also be an array of functions.
 * `preParsing(request, reply, payload, done)`: a

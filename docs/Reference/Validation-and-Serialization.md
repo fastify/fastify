@@ -954,6 +954,11 @@ const schema = {
 The `Content-Type` matching and `*/*` fallback rules described above apply to the
 referenced Response object exactly as they do to an inline `content` map.
 
+The `$ref` can also point inside a registered schema with a JSON Pointer
+fragment. For example, after registering a whole OpenAPI `components` object
+with `$id: 'components'`, reference one of its Response objects with
+`{ $ref: 'components#/responses/Ok' }`.
+
 Customize the options of the default `fast-json-stringify` instance with
 [`schemaController.serializerOptions`](./Server.md#schema-controller-serializer-options):
 

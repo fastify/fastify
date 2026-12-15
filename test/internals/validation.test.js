@@ -49,11 +49,31 @@ for (const [part, symbol] of [
 }
 
 test('validate skips a body without a matching content-type schema', t => {
+  // handleRequest rejects these media types before the body is parsed, so
+  // validate only gets here when a hook changed the media type afterwards.
   const context = { [symbols.bodySchema]: { 'application/json': () => true } }
   const request = {
     mediaType: 'text/plain',
     get body () {
       t.assert.fail('an unvalidated body must not be read')
+    }
+  }
+
+  t.assert.strictEqual(validation.validate(context, request), false)
+})
+
+test('validate skips the body when the request has no media type', t => {
+  const context = {
+    [symbols.bodySchema]: {
+      'application/json': () => true,
+      // A key that `request.mediaType` would be coerced to without the guard.
+      undefined: () => t.assert.fail('a missing media type must not select a schema')
+    }
+  }
+  const request = {
+    mediaType: undefined,
+    get body () {
+      t.assert.fail('a request without a media type has no body to read')
     }
   }
 

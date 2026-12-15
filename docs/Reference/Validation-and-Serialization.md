@@ -922,6 +922,14 @@ fastify.post('/url', { schema }, handler)
 > instead of silently serializing the payload with `JSON.stringify` (which would
 > bypass the response schema). Every `Content-Type` a route may respond with must
 > be declared, or the route must define a `*/*` catch-all.
+>
+> The same fail-closed rule applies to the reply status code: when a route
+> declares `schema.response` but no key matches the status code (no exact
+> code, no `Nxx` range, no `default`), Fastify throws
+> `FST_ERR_MISSING_STATUS_SERIALIZATION_FN` and replies with a `500` error
+> instead of serializing the payload unfiltered. Declare every status code
+> the route may reply with, or add a `default` schema (for example
+> `default: {}`) to send other status codes as is.
 
 Customize the options of the default `fast-json-stringify` instance with
 [`schemaController.serializerOptions`](./Server.md#schema-controller-serializer-options):

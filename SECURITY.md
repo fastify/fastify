@@ -36,6 +36,15 @@ validating or allowlisting it is an application-level vulnerability. A template
 root used to resolve filenames is not a security sandbox unless the API
 explicitly guarantees path containment. Bypasses of documented containment
 or built-in path validation remain in scope.
+- **Decoded route parameters used as paths**: Route parameters and wildcards
+are percent-decoded, so `request.params` values may contain `/`, `.`, `..`, or
+other reserved characters (for example, `..%2f` becomes `../`), and a wildcard
+captures literal `/` as well. Passing them to `path.join`, `fs` APIs, or other
+filesystem sinks without validation or path containment is an
+application-level vulnerability (see
+[Routes](./docs/Reference/Routes.md#url-building) and
+[Request](./docs/Reference/Request.md#params)). Bypasses of the path
+containment in official plugins such as `@fastify/static` remain in scope.
 - **Malicious application code**: Issues caused by intentionally malicious
 plugins or handlers (application code is trusted)
 - **Validation schema issues**: Weak or incorrect schemas provided by developers
@@ -91,6 +100,16 @@ application (not Fastify core dependencies)
 user route handlers
 - **Information disclosure by design**: Exposing error details or stack traces
 explicitly enabled via configuration options
+
+## Pre-release versions
+
+Pre-release versions, such as `-alpha` and `-rc` releases (for example,
+`6.0.0-alpha.1` or `6.0.0-rc.2`), are not supported for production use and
+do not receive security releases. A vulnerability that affects only a
+pre-release is fixed in the next pre-release or in the stable release, without
+a security advisory or a CVE. When a vulnerability affects both stable and
+pre-release versions, the advisory and the CVE list only the affected stable
+versions.
 
 ## Reporting vulnerabilities
 
@@ -179,6 +198,9 @@ The report's vulnerable versions upper limit should be set to:
 * `*` if there is no fixed version available by the time of publishing the
   report.
 * the last vulnerable version. For example: `<=1.2.3` if a fix exists in `1.2.4`
+
+Pre-release versions (`-alpha`, `-rc`) are not listed in the vulnerable or
+patched version ranges (see [Pre-release versions](#pre-release-versions)).
 
 ### Publication
 

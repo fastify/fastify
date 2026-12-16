@@ -203,6 +203,12 @@ expect(server.setSchemaController({
   }
 })).type.toBeAssignableTo<FastifyInstance>()
 
+expect(server.setSchemaController({
+  serializerOptions: {
+    rounding: 'ceil'
+  }
+})).type.toBeAssignableTo<FastifyInstance>()
+
 function invalidSchemaController (schemaControllerOptions: FastifySchemaControllerOptions) { }
 // @ts-expect-error  Type '(schemaControllerOptions: FastifySchemaControllerOptions) => void' has no properties in common with type 'FastifySchemaControllerOptions'.
 server.setSchemaController(invalidSchemaController)

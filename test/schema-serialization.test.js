@@ -39,8 +39,10 @@ test('custom serializer options', (t, testDone) => {
   t.plan(3)
 
   const fastify = Fastify({
-    serializerOpts: {
-      rounding: 'ceil'
+    schemaController: {
+      serializerOptions: {
+        rounding: 'ceil'
+      }
     }
   })
   fastify.get('/', {

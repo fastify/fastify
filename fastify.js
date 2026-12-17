@@ -152,7 +152,9 @@ function fastify (serverOptions) {
       ready: false,
       booting: false,
       aborted: false,
-      readyResolver: null
+      readyResolver: null,
+      pendingOnResponse: 0,
+      onResponseDrain: null
     },
     [kKeepAliveConnections]: keepAliveConnections,
     [kSupportedHTTPMethods]: {
@@ -442,6 +444,14 @@ function fastify (serverOptions) {
           instance.server.closeHttp2Sessions()
         }
 
+        function finishClose () {
+          if (fastify[kState].pendingOnResponse > 0) {
+            fastify[kState].onResponseDrain = done
+            return
+          }
+          done()
+        }
+
         // No new TCP connections are accepted.
         // We must call close on the server even if we are not listening
         // otherwise memory will be leaked.
@@ -450,13 +460,13 @@ function fastify (serverOptions) {
           instance.server.close(function (err) {
             /* c8 ignore next 6 */
             if (err && err.code !== 'ERR_SERVER_NOT_RUNNING') {
-              done(null)
+              finishClose()
             } else {
-              done()
+              finishClose()
             }
           })
         } else {
-          process.nextTick(done, null)
+          process.nextTick(finishClose)
         }
       })
     })

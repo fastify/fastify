@@ -261,3 +261,27 @@ test('head test', async t => {
     t.assert.strictEqual(result.status, 200)
   })
 })
+
+test('HEAD on a bodyless status sends no content-length or content-type', async t => {
+  const app = require('../../fastify')()
+
+  t.after(() => app.close())
+
+  app.get('/204', (req, reply) => {
+    reply.code(204).send('x')
+  })
+
+  app.get('/304', (req, reply) => {
+    reply.code(304).send('x')
+  })
+
+  for (const url of ['/204', '/304']) {
+    const head = await app.inject({ method: 'HEAD', url })
+    const get = await app.inject({ method: 'GET', url })
+
+    t.assert.equal(head.headers['content-length'], get.headers['content-length'], url)
+    t.assert.equal(head.headers['content-type'], get.headers['content-type'], url)
+    t.assert.equal(head.headers['content-length'], undefined, url)
+    t.assert.equal(head.headers['content-type'], undefined, url)
+  }
+})

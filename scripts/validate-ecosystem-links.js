@@ -18,7 +18,7 @@ const { fetch } = require('undici')
 
 const ECOSYSTEM_FILE = path.join(__dirname, '../docs/Guides/Ecosystem.md')
 const GITHUB_OWNER_REGEX = /^[a-z\d](?:[a-z\d-]{0,38})$/i
-const GITHUB_REPO_REGEX = /^[a-z\d._-]+$/i
+const GITHUB_REPO_REGEX = /^(?!\.{1,2}$)[a-z\d._-]+$/i
 
 function getGitHubToken () {
   return process.env.GITHUB_TOKEN
@@ -45,7 +45,7 @@ function extractGitHubLinks (content) {
   return links
 }
 
-async function checkGitHubRepo (owner, repo, retries = 3) {
+async function checkGitHubRepo (owner, repo, maxRetries = 3) {
   if (!isValidGitHubReference(owner, repo)) {
     return {
       owner,
@@ -65,24 +65,27 @@ async function checkGitHubRepo (owner, repo, retries = 3) {
     headers.Authorization = `token ${githubToken}`
   }
 
+  const url = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`
   try {
-    const response = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
-      method: 'HEAD',
-      headers
-    })
+    for (let attempt = 0; ; attempt++) {
+      const response = await fetch(url, {
+        method: 'HEAD',
+        headers
+      })
 
-    // Retry on rate limit (403) with exponential backoff
-    if (response.status === 403 && retries > 0) {
-      const delay = (4 - retries) * 2000 // 2s, 4s, 6s
-      await new Promise(resolve => setTimeout(resolve, delay))
-      return checkGitHubRepo(owner, repo, retries - 1)
-    }
+      // Retry on rate limit (403) with exponential backoff
+      if (response.status === 403 && attempt < maxRetries) {
+        const delay = 2000 * 2 ** attempt // 2s, 4s, 8s
+        await new Promise(resolve => setTimeout(resolve, delay))
+        continue
+      }
 
-    return {
-      owner,
-      repo,
-      status: response.status,
-      exists: response.status === 200
+      return {
+        owner,
+        repo,
+        status: response.status,
+        exists: response.status === 200
+      }
     }
   } catch (err) {
     return {

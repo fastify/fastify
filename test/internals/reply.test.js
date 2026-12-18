@@ -492,6 +492,22 @@ test('Uint16Array without content type should send a application/octet-stream an
     })
   })
 })
+test('Uint8Array over a SharedArrayBuffer without content type should send a application/octet-stream and raw buffer', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const payload = new Uint8Array(new SharedArrayBuffer(3))
+  payload.set([0x01, 0x02, 0x03])
+
+  fastify.get('/', function (req, reply) {
+    reply.send(payload)
+  })
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+
+  t.assert.strictEqual(res.headers['content-type'], 'application/octet-stream')
+  t.assert.deepStrictEqual(res.rawPayload, Buffer.from([0x01, 0x02, 0x03]))
+})
 test('TypedArray with content type should not send application/octet-stream', (t, done) => {
   t.plan(4)
 

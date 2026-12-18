@@ -1425,3 +1425,406 @@ test('error responses fall back to the default error serializer when the content
     testDone()
   })
 })
+
+test('response $ref to a Response object applies the per-content-type schema', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/responses/ItNoWorky',
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          required: ['foo'],
+          additionalProperties: false,
+          properties: { foo: { type: 'string' } }
+        }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '/components/responses/ItNoWorky' }
+      }
+    }
+  }, async (req, reply) => {
+    reply.header('Content-Type', 'application/json')
+    return { foo: 'bar', extra: 'SHOULD_BE_STRIPPED' }
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { foo: 'bar' })
+})
+
+test('response $ref to a Response object resolves the serializer by content-type', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/responses/ItNoWorky',
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          required: ['foo'],
+          additionalProperties: false,
+          properties: { foo: { type: 'string' } }
+        }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '/components/responses/ItNoWorky' }
+      }
+    }
+  }, async (req, reply) => {
+    // This content-type is not declared in the referenced Response object and
+    // there is no `*/*` fallback, so it must fail closed just like the inline
+    // `content` form instead of silently serialising with JSON.stringify.
+    reply.header('Content-Type', 'application/hal+json')
+    return { foo: 'bar', password: 'SHOULD_NOT_LEAK' }
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 500)
+  t.assert.strictEqual(
+    JSON.parse(res.payload).code,
+    'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN'
+  )
+})
+
+test('response $ref to a Response object with */* fallback still serialises', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/responses/Any',
+    content: {
+      '*/*': {
+        schema: {
+          type: 'object',
+          required: ['name'],
+          additionalProperties: false,
+          properties: { name: { type: 'string' } }
+        }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '/components/responses/Any' }
+      }
+    }
+  }, async (req, reply) => {
+    reply.header('Content-Type', 'application/hal+json')
+    return { name: 'alice', password: 'SHOULD_BE_STRIPPED' }
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { name: 'alice' })
+})
+
+test('response $ref to a Response object chains through another $ref', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/responses/Base',
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          required: ['foo'],
+          additionalProperties: false,
+          properties: { foo: { type: 'string' } }
+        }
+      }
+    }
+  })
+  fastify.addSchema({ $id: '/components/responses/Alias', $ref: '/components/responses/Base' })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '/components/responses/Alias' }
+      }
+    }
+  }, async (req, reply) => {
+    reply.header('Content-Type', 'application/json')
+    return { foo: 'bar', extra: 'SHOULD_BE_STRIPPED' }
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { foo: 'bar' })
+})
+
+test('response $ref to a Response object with a missing content schema fails to build', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/responses/Broken',
+    content: {
+      'application/json': {}
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '/components/responses/Broken' }
+      }
+    }
+  }, async () => 'x')
+
+  await t.assert.rejects(
+    fastify.ready(),
+    /Schema is missing for the content type 'application\/json'/
+  )
+})
+
+test('response $ref to an unresolved schema still fails to build', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/responses/Real',
+    content: {
+      'application/json': {
+        schema: { type: 'object' }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '/components/responses/DoesNotExist' }
+      }
+    }
+  }, async () => 'x')
+
+  await t.assert.rejects(
+    fastify.ready(),
+    /Cannot resolve ref "\/components\/responses\/DoesNotExist#"/
+  )
+})
+
+test('response $ref with a fragment that is not a resolvable schema fails to build', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: '/components/schemas/X',
+    type: 'object'
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: '#/$defs/DoesNotExist' }
+      }
+    }
+  }, async () => 'x')
+
+  await t.assert.rejects(
+    fastify.ready(),
+    /Cannot find reference "#\/\$defs\/DoesNotExist"/
+  )
+})
+
+test('response $ref with a JSON Pointer into a bundled schema applies the nested Response object', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'components',
+    responses: {
+      Ok: {
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { foo: { type: 'string' } }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  fastify.get('/json', {
+    schema: {
+      response: {
+        200: { $ref: 'components#/responses/Ok' }
+      }
+    }
+  }, async (req, reply) => {
+    reply.header('Content-Type', 'application/json')
+    return { foo: 'bar', password: 'SHOULD_BE_STRIPPED' }
+  })
+
+  fastify.get('/hal', {
+    schema: {
+      response: {
+        200: { $ref: 'components#/responses/Ok' }
+      }
+    }
+  }, async (req, reply) => {
+    reply.header('Content-Type', 'application/hal+json')
+    return { foo: 'bar', password: 'SHOULD_NOT_LEAK' }
+  })
+
+  const json = await fastify.inject('/json')
+  t.assert.strictEqual(json.statusCode, 200)
+  t.assert.deepStrictEqual(json.json(), { foo: 'bar' })
+
+  const hal = await fastify.inject('/hal')
+  t.assert.strictEqual(hal.statusCode, 500)
+  t.assert.strictEqual(hal.json().code, 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN')
+})
+
+test('response $ref with a JSON Pointer does not use the content map of the referenced root', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'Root',
+    content: {
+      'application/json': {
+        schema: {
+          type: 'object',
+          properties: { password: { type: 'string' } }
+        }
+      }
+    },
+    definitions: {
+      Safe: {
+        type: 'object',
+        additionalProperties: false,
+        properties: { foo: { type: 'string' } }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: 'Root#/definitions/Safe' }
+      }
+    }
+  }, async () => ({ foo: 'bar', password: 'SHOULD_BE_STRIPPED' }))
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { foo: 'bar' })
+})
+
+test('response $ref chains through a local $ref inside the referenced schema', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'components',
+    responses: {
+      Alias: { $ref: '#/responses/Base' },
+      Base: {
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { foo: { type: 'string' } }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: 'components#/responses/Alias' }
+      }
+    }
+  }, async () => ({ foo: 'bar', password: 'SHOULD_BE_STRIPPED' }))
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { foo: 'bar' })
+})
+
+test('response $ref decodes escaped JSON Pointer tokens', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'components',
+    responses: {
+      'a/b~c d': {
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { foo: { type: 'string' } }
+            }
+          }
+        }
+      }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: 'components#/responses/a~1b~0c%20d' }
+      }
+    }
+  }, async () => ({ foo: 'bar', password: 'SHOULD_BE_STRIPPED' }))
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { foo: 'bar' })
+})
+
+test('response $ref with an unresolvable fragment still fails to build', async t => {
+  const refs = [
+    'components#/responses/DoesNotExist',
+    'components#/responses/NotAnObject/schema',
+    'components#/responses/%E0%A4%A',
+    'components#anchor'
+  ]
+
+  for (const ref of refs) {
+    await t.test(ref, async t => {
+      const fastify = Fastify()
+      fastify.addSchema({
+        $id: 'components',
+        responses: { NotAnObject: 'x' }
+      })
+
+      fastify.get('/', {
+        schema: {
+          response: {
+            200: { $ref: ref }
+          }
+        }
+      }, async () => 'x')
+
+      await t.assert.rejects(fastify.ready(), { code: 'FST_ERR_SCH_SERIALIZATION_BUILD' })
+    })
+  }
+})
+
+test('response $ref cycle fails to build instead of hanging', async t => {
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'components',
+    responses: {
+      A: { $ref: '#/responses/B' },
+      B: { $ref: '#/responses/A' }
+    }
+  })
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: { $ref: 'components#/responses/A' }
+      }
+    }
+  }, async () => 'x')
+
+  await t.assert.rejects(fastify.ready(), { code: 'FST_ERR_SCH_SERIALIZATION_BUILD' })
+})

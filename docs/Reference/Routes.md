@@ -56,7 +56,10 @@ fastify.route(options)
 * `attachValidation`: attach `validationError` to request, if there is a schema
   validation error, instead of sending the error to the error handler. The
   default [error format](https://ajv.js.org/api.html#error-objects) is the Ajv
-  one.
+  one. Requests whose content type is not listed in
+  [`schema.body.content`](./Validation-and-Serialization.md#body-content-type-validation)
+  are rejected with a `415` response before validation and never reach the
+  handler.
 * `onRequest(request, reply, done)`: a [function](./Hooks.md#onrequest) called
   as soon as a request is received, it could also be an array of functions.
 * `preParsing(request, reply, payload, done)`: a
@@ -124,7 +127,7 @@ fastify.route(options)
 * `logLevel`: set log level for this route. See below.
 * `logSerializers`: set serializers to log for this route.
 * `config`: object used to store custom configuration.
-* `version`: a [semver](https://semver.org/) compatible string that defined the
+* `version`: a [semver](https://semver.org/) compatible string that defines the
   version of the endpoint. [Example](#version-constraints).
 * `constraints`: defines route restrictions based on request properties or
   values, enabling customized matching using
@@ -298,7 +301,7 @@ fastify.get('/example/:file(^\\d+).png', function (request, reply) {
 })
 ```
 
-It is possible to define more than one parameter within the same couple of slash
+It is possible to define more than one parameter within the same couple of slashes
 ("/"). Such as:
 ```js
 fastify.get('/example/near/:lat-:lng/radius/:r', function (request, reply) {
@@ -662,7 +665,7 @@ should be executed.
 #### Version Constraints
 
 You can provide a `version` key in the `constraints` option to a route.
-Versioned routes allows multiple handlers to be declared for the same HTTP
+Versioned routes allow multiple handlers to be declared for the same HTTP
 route path, matched according to the request's `Accept-Version` header.
 The `Accept-Version` header value should follow the
 [semver](https://semver.org/) specification, and routes should be declared
@@ -757,10 +760,10 @@ fastify.inject({
   method: 'GET',
   url: '/',
   headers: {
-    'Host': 'auth.fastify.dev'
+    'Host': 'auth.fastify.example'
   }
 }, (err, res) => {
-  // => 'hello world from auth.fastify.dev'
+  // => 'hello world from auth.fastify.example'
 })
 ```
 
@@ -771,7 +774,7 @@ matching wildcard subdomains (or any other pattern):
 fastify.route({
   method: 'GET',
   url: '/',
-  constraints: { host: /.*\.fastify\.example/ }, // will match any subdomain of fastify.dev
+  constraints: { host: /.*\.fastify\.example/ }, // will match any subdomain of fastify.example
   handler: function (request, reply) {
     reply.send('hello world from ' + request.headers.host)
   }

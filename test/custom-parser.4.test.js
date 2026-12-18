@@ -46,6 +46,42 @@ test('parameterized parser matches preserve precedence and encapsulation on repe
   }
 })
 
+test('parameterized parser is not matched by a malformed parameter value', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addContentTypeParser('application/custom; role=trusted', { parseAs: 'string' }, (request, body, done) => {
+    done(null, 'role trusted')
+  })
+  fastify.post('/', request => request.body)
+
+  for (const contentType of ['application/custom; role=trusted', 'application/custom; role=trusted;']) {
+    const response = await fastify.inject({
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': contentType },
+      payload: 'body'
+    })
+    t.assert.strictEqual(response.statusCode, 200, contentType)
+    t.assert.strictEqual(response.body, 'role trusted', contentType)
+  }
+
+  for (const contentType of [
+    'application/custom; role=trusted/evil',
+    'application/custom; role=trusted garbage',
+    'application/custom; role="trusted"x'
+  ]) {
+    const response = await fastify.inject({
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': contentType },
+      payload: 'body'
+    })
+    t.assert.strictEqual(response.statusCode, 415, contentType)
+    t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE', contentType)
+  }
+})
+
 test('should prefer string content types over RegExp ones', async (t) => {
   t.plan(6)
   const fastify = Fastify()

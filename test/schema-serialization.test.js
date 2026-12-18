@@ -1350,6 +1350,90 @@ test('fails closed when the response content-type is not declared in the content
   })
 })
 
+test('fails closed when the reply status code has no response schema', (t, testDone) => {
+  t.plan(4)
+
+  const fastify = Fastify()
+  const response = {
+    200: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer' },
+        name: { type: 'string' }
+      }
+    }
+  }
+  fastify.post('/users', { schema: { response } }, async (req, reply) => {
+    reply.code(201)
+    return { id: 1, name: 'alice', passwordHash: 'SHOULD_NOT_LEAK' }
+  })
+
+  fastify.inject({ method: 'POST', url: '/users' }, (err, res) => {
+    t.assert.ifError(err)
+    t.assert.strictEqual(res.statusCode, 500)
+    t.assert.strictEqual(
+      JSON.parse(res.payload).code,
+      'FST_ERR_MISSING_STATUS_SERIALIZATION_FN'
+    )
+    t.assert.ok(!res.payload.includes('SHOULD_NOT_LEAK'))
+    testDone()
+  })
+})
+
+test('default response schema opts out of status fail-closed', (t, testDone) => {
+  t.plan(3)
+
+  const fastify = Fastify()
+  fastify.post('/users', {
+    schema: {
+      response: {
+        200: {
+          type: 'object',
+          properties: { id: { type: 'integer' } }
+        },
+        default: {}
+      }
+    }
+  }, async (req, reply) => {
+    reply.code(201)
+    return { id: 1, name: 'alice' }
+  })
+
+  fastify.inject({ method: 'POST', url: '/users' }, (err, res) => {
+    t.assert.ifError(err)
+    t.assert.strictEqual(res.statusCode, 201)
+    t.assert.deepStrictEqual(res.json(), { id: 1, name: 'alice' })
+    testDone()
+  })
+})
+
+test('thrown errors are not affected by status fail-closed', (t, testDone) => {
+  t.plan(3)
+
+  const fastify = Fastify()
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          type: 'object',
+          properties: { id: { type: 'integer' } }
+        }
+      }
+    }
+  }, async () => {
+    const err = new Error('boom')
+    err.statusCode = 409
+    throw err
+  })
+
+  fastify.inject('/', (err, res) => {
+    t.assert.ifError(err)
+    t.assert.strictEqual(res.statusCode, 409)
+    t.assert.strictEqual(JSON.parse(res.payload).message, 'boom')
+    testDone()
+  })
+})
+
 test('response content-type matching */* still serialises when no exact content-type is declared', (t, testDone) => {
   t.plan(3)
 

@@ -945,3 +945,56 @@ test('close() waits for onResponse hook triggered via inject()', async t => {
     'close:resolved'
   ])
 })
+
+test('close() ignores extra callbacks from an onResponse hook when tracking pending hooks', async t => {
+  const fastify = Fastify()
+  const events = []
+  let releaseSlow
+  const slowGate = new Promise((resolve) => { releaseSlow = resolve })
+  let slowEntered
+  const entered = new Promise((resolve) => { slowEntered = resolve })
+
+  fastify.register(async (child) => {
+    child.addHook('onResponse', (request, reply, done) => {
+      events.push('double:done')
+      done()
+      done()
+    })
+    child.get('/double', async () => 'ok')
+  })
+
+  fastify.register(async (child) => {
+    child.addHook('onResponse', async () => {
+      events.push('slow:start')
+      slowEntered()
+      await slowGate
+      events.push('slow:end')
+    })
+    child.get('/slow', async () => 'ok')
+  })
+
+  fastify.addHook('onClose', async () => {
+    events.push('onClose')
+  })
+
+  const doubleRes = await fastify.inject({ method: 'GET', url: '/double' })
+  t.assert.strictEqual(doubleRes.statusCode, 200)
+
+  const slowRes = await fastify.inject({ method: 'GET', url: '/slow' })
+  t.assert.strictEqual(slowRes.statusCode, 200)
+  await entered
+
+  const closing = fastify.close()
+  await sleep(30)
+  t.assert.deepStrictEqual(events, ['double:done', 'slow:start'])
+
+  releaseSlow()
+  await closing
+
+  t.assert.deepStrictEqual(events, [
+    'double:done',
+    'slow:start',
+    'slow:end',
+    'onClose'
+  ])
+})

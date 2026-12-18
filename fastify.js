@@ -152,7 +152,9 @@ function fastify (serverOptions) {
       ready: false,
       booting: false,
       aborted: false,
-      readyResolver: null
+      readyResolver: null,
+      pendingOnResponse: 0,
+      onResponseDrain: null
     },
     [kKeepAliveConnections]: keepAliveConnections,
     [kSupportedHTTPMethods]: {
@@ -442,21 +444,22 @@ function fastify (serverOptions) {
           instance.server.closeHttp2Sessions()
         }
 
+        function finishClose () {
+          if (fastify[kState].pendingOnResponse > 0) {
+            fastify[kState].onResponseDrain = done
+            return
+          }
+          done()
+        }
+
         // No new TCP connections are accepted.
         // We must call close on the server even if we are not listening
         // otherwise memory will be leaked.
         // https://github.com/nodejs/node/issues/48604
         if (!options.serverFactory || fastify[kState].listening) {
-          instance.server.close(function (err) {
-            /* c8 ignore next 6 */
-            if (err && err.code !== 'ERR_SERVER_NOT_RUNNING') {
-              done(null)
-            } else {
-              done()
-            }
-          })
+          instance.server.close(finishClose)
         } else {
-          process.nextTick(done, null)
+          process.nextTick(finishClose)
         }
       })
     })

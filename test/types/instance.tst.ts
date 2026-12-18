@@ -1,3 +1,4 @@
+import Ajv from 'ajv'
 import { AddressInfo } from 'node:net'
 import { ConstraintStrategy, Config as FindMyWayConfig } from 'find-my-way'
 import { expect } from 'tstyche'
@@ -30,7 +31,7 @@ expect(server.addSchema({ schemas: [] })).type.toBe<FastifyInstance>()
 expect(server.pluginName).type.toBe<string>()
 
 expect(server.getSchemas()).type.toBe<Record<string, unknown>>()
-expect(server.addresses()).type.toBe<AddressInfo[]>()
+expect(server.addresses()).type.toBe<Array<AddressInfo | string>>()
 expect(server.getSchema('SchemaId')).type.toBe<unknown>()
 expect(server.printRoutes()).type.toBe<string>()
 expect(server.printPlugins()).type.toBe<string>()
@@ -190,6 +191,24 @@ server.setSchemaController({
     }
   }
 })
+
+expect(server.setSchemaController({
+  validatorOptions: {
+    customOptions: {
+      coerceTypes: false
+    },
+    plugins: [(ajv: Ajv): Ajv => ajv],
+    onCreate: (ajvInstance) => {
+      expect(ajvInstance).type.toBe<Ajv>()
+    }
+  }
+})).type.toBeAssignableTo<FastifyInstance>()
+
+expect(server.setSchemaController({
+  serializerOptions: {
+    rounding: 'ceil'
+  }
+})).type.toBeAssignableTo<FastifyInstance>()
 
 function invalidSchemaController (schemaControllerOptions: FastifySchemaControllerOptions) { }
 // @ts-expect-error  Type '(schemaControllerOptions: FastifySchemaControllerOptions) => void' has no properties in common with type 'FastifySchemaControllerOptions'.

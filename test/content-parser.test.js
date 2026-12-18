@@ -118,6 +118,34 @@ test('getParser', async t => {
     t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 2)
   })
 
+  await t.test('should invalidate cache when removing a parser', t => {
+    t.plan(4)
+
+    const fastify = Fastify()
+
+    fastify.addContentTypeParser('application/xml', first)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].getParser('application/xml; charset=utf-8').fn, first)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 1)
+
+    fastify.removeContentTypeParser('application/xml')
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 0)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].getParser('application/xml; charset=utf-8'), undefined)
+  })
+
+  await t.test('should invalidate cache when adding a more specific parser', t => {
+    t.plan(4)
+
+    const fastify = Fastify()
+
+    const defaultJson = fastify[keys.kContentTypeParser].getParser('application/json; charset=utf-8')
+    t.assert.ok(defaultJson)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 1)
+
+    fastify.addContentTypeParser('application/json; charset=utf-8', first)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 0)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].getParser('application/json; charset=utf-8').fn, first)
+  })
+
   await t.test('should prefer content type parser with string value', t => {
     t.plan(2)
 

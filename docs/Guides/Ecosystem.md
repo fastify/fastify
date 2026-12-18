@@ -468,6 +468,9 @@ section.
 
 - [`fastify-intlayer`](https://intlayer.org/doc/environment/fastify)
   i18n solution for error handling, email template
+- [`fastify-veerswap-address-validator`](https://www.npmjs.com/package/fastify-veerswap-address-validator)
+  Multi-chain cryptocurrency address and Memo/Destination Tag validation helpers
+  ([VeerSwap](https://veerswap.com/)).
 - [`jeasx`](https://www.jeasx.dev)
   A flexible server-rendering framework built on Fastify
   that leverages asynchronous JSX to simplify web development.
@@ -477,4 +480,4 @@ section.
   Fastify plugin for Vite with Hot-module Replacement.
 - [`vite-plugin-fastify-routes`](https://github.com/Vanilla-IceCream/vite-plugin-fastify-routes)
   File-based routing for Fastify applications using Vite.
-- [`fastify-veerswap-address-validator`](https://www.npmjs.com/package/fastify-veerswap-address-validator) Multi-chain cryptocurrency address and Memo/Destination Tag validation helpers ([VeerSwap](https://veerswap.com/)).
+

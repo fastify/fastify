@@ -101,6 +101,16 @@ user route handlers
 - **Information disclosure by design**: Exposing error details or stack traces
 explicitly enabled via configuration options
 
+## Pre-release versions
+
+Pre-release versions, such as `-alpha` and `-rc` releases (for example,
+`6.0.0-alpha.1` or `6.0.0-rc.2`), are not supported for production use and
+do not receive security releases. A vulnerability that affects only a
+pre-release is fixed in the next pre-release or in the stable release, without
+a security advisory or a CVE. When a vulnerability affects both stable and
+pre-release versions, the advisory and the CVE list only the affected stable
+versions.
+
 ## Reporting vulnerabilities
 
 Individuals who find potential vulnerabilities in Fastify are invited to
@@ -188,6 +198,9 @@ The report's vulnerable versions upper limit should be set to:
 * `*` if there is no fixed version available by the time of publishing the
   report.
 * the last vulnerable version. For example: `<=1.2.3` if a fix exists in `1.2.4`
+
+Pre-release versions (`-alpha`, `-rc`) are not listed in the vulnerable or
+patched version ranges (see [Pre-release versions](#pre-release-versions)).
 
 ### Publication
 

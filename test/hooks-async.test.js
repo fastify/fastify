@@ -544,17 +544,79 @@ test('preSerialization hooks should handle errors', (t, testDone) => {
   })
 })
 
-test('handler result is discarded while an async onError hook is still running', async t => {
+test('handler is not called while an async onError hook is still running', async t => {
+  const handlers = [
+    ['sync handler returning a value', () => 'handler result'],
+    ['async handler returning a value', async () => 'handler result'],
+    ['sync handler calling reply.send', (req, reply) => { reply.send('own result') }],
+    ['async handler calling reply.send', async (req, reply) => { reply.send('own result') }]
+  ]
+
+  for (const [name, handler] of handlers) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+      let handlerCalled = false
+
+      fastify.addHook('preHandler', async (req, reply) => {
+        reply.send(new Error('kaboom'))
+      })
+      fastify.addHook('onError', async () => {
+        await new Promise(resolve => setImmediate(resolve))
+      })
+      fastify.get('/', (req, reply) => {
+        handlerCalled = true
+        return handler(req, reply)
+      })
+
+      const response = await fastify.inject('/')
+      t.assert.strictEqual(handlerCalled, false)
+      t.assert.strictEqual(response.statusCode, 500)
+      t.assert.deepStrictEqual(response.json(), {
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'kaboom'
+      })
+    })
+  }
+})
+
+test('handler result is discarded when the handler sends an error before returning', async t => {
+  for (const [name, handler] of [
+    ['sync', (req, reply) => { reply.send(new Error('kaboom')); return 'handler result' }],
+    ['async', async (req, reply) => { reply.send(new Error('kaboom')); return 'handler result' }]
+  ]) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      fastify.addHook('onError', async () => {
+        await new Promise(resolve => setImmediate(resolve))
+      })
+      fastify.get('/', handler)
+
+      const response = await fastify.inject('/')
+      t.assert.strictEqual(response.statusCode, 500)
+      t.assert.deepStrictEqual(response.json(), {
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'kaboom'
+      })
+    })
+  }
+})
+
+test('async handler rejection is ignored while an async onError hook is still running', async t => {
   const fastify = Fastify()
   t.after(() => fastify.close())
 
-  fastify.addHook('preHandler', async (req, reply) => {
-    reply.send(new Error('kaboom'))
-  })
   fastify.addHook('onError', async () => {
     await new Promise(resolve => setImmediate(resolve))
   })
-  fastify.get('/', () => 'handler result')
+  fastify.get('/', async (req, reply) => {
+    reply.send(new Error('kaboom'))
+    throw new Error('second boom')
+  })
 
   const response = await fastify.inject('/')
   t.assert.strictEqual(response.statusCode, 500)

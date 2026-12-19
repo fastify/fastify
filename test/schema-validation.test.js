@@ -595,61 +595,53 @@ test('Match body content keys by their essence media type', async t => {
   }
 })
 
-test('Match a mixed-case request content type against a lowercase body content key', async t => {
+test('Match body content keys with surrounding whitespace and parameters', async t => {
   const fastify = Fastify()
 
   fastify.post('/', {
     schema: {
       body: {
         content: {
-          'application/json': { schema: schemaArtist }
+          ' application/json ': { schema: schemaArtist },
+          'Application/JSON; charset=utf-8': { schema: schemaArtist }
         }
       }
     }
   }, async (req) => req.body)
 
-  const invalid = await fastify.inject({
+  await t.assert.rejects(fastify.ready(), {
+    code: 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE',
+    message: "Invalid media type 'Application/JSON; charset=utf-8' in the body schema content: same media type as ' application/json '"
+  })
+
+  const fastify2 = Fastify()
+  fastify2.post('/', {
+    schema: {
+      body: {
+        content: {
+          ' application/json ': { schema: schemaArtist }
+        }
+      }
+    }
+  }, async (req) => req.body)
+
+  const invalid = await fastify2.inject({
     method: 'POST',
     url: '/',
-    headers: { 'content-type': 'Application/JSON; Charset=UTF-8' },
+    headers: { 'content-type': 'application/json' },
     payload: JSON.stringify({ name: 'michelangelo' })
   })
   t.assert.strictEqual(invalid.statusCode, 400)
   t.assert.strictEqual(invalid.json().code, 'FST_ERR_VALIDATION')
 
-  const valid = await fastify.inject({
+  const valid = await fastify2.inject({
     method: 'POST',
     url: '/',
-    headers: { 'content-type': 'Application/JSON; Charset=UTF-8' },
+    headers: { 'content-type': 'Application/JSON; charset=utf-8' },
     payload: JSON.stringify({ name: 'michelangelo', work: 'sculptor' })
   })
   t.assert.strictEqual(valid.statusCode, 200)
   t.assert.deepStrictEqual(valid.json(), { name: 'michelangelo', work: 'sculptor' })
-})
-
-test('Normalize a body content key mapped to a `false` schema', async t => {
-  const fastify = Fastify()
-
-  fastify.post('/', {
-    schema: {
-      body: {
-        content: {
-          'application/json': { schema: schemaArtist },
-          'Text/Plain; charset=utf-8': { schema: false }
-        }
-      }
-    }
-  }, async (req) => req.body)
-
-  const rejected = await fastify.inject({
-    method: 'POST',
-    url: '/',
-    headers: { 'content-type': 'text/plain' },
-    payload: 'hello'
-  })
-  t.assert.strictEqual(rejected.statusCode, 400)
-  t.assert.strictEqual(rejected.json().code, 'FST_ERR_VALIDATION')
-  t.assert.strictEqual(rejected.json().message, 'body boolean schema is false')
 })
 
 test('Throw at startup on body content keys that are not exact media types', async t => {
@@ -700,6 +692,63 @@ test('Throw at startup on body content keys with the same media type', async t =
     code: 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE',
     message: "Invalid media type 'Application/JSON; charset=utf-8' in the body schema content: same media type as 'application/json'"
   })
+})
+
+test('Normalize a body content key mapped to a `false` schema', async t => {
+  const fastify = Fastify()
+
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: schemaArtist },
+          'Text/Plain; charset=utf-8': { schema: false }
+        }
+      }
+    }
+  }, async (req) => req.body)
+
+  const rejected = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'text/plain' },
+    payload: 'hello'
+  })
+  t.assert.strictEqual(rejected.statusCode, 400)
+  t.assert.strictEqual(rejected.json().code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(rejected.json().message, 'body boolean schema is false')
+})
+
+test('Match a mixed-case request content type against a lowercase body content key', async t => {
+  const fastify = Fastify()
+
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': { schema: schemaArtist }
+        }
+      }
+    }
+  }, async (req) => req.body)
+
+  const invalid = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'Application/JSON; Charset=UTF-8' },
+    payload: JSON.stringify({ name: 'michelangelo' })
+  })
+  t.assert.strictEqual(invalid.statusCode, 400)
+  t.assert.strictEqual(invalid.json().code, 'FST_ERR_VALIDATION')
+
+  const valid = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'Application/JSON; Charset=UTF-8' },
+    payload: JSON.stringify({ name: 'michelangelo', work: 'sculptor' })
+  })
+  t.assert.strictEqual(valid.statusCode, 200)
+  t.assert.deepStrictEqual(valid.json(), { name: 'michelangelo', work: 'sculptor' })
 })
 
 test('External AJV instance', (t, testDone) => {

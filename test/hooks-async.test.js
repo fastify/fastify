@@ -355,6 +355,101 @@ test('preParsing hooks should default to statusCode 400 if stream error', (t, te
   })
 })
 
+test('preParsing stream failures that cannot carry a statusCode still answer 400', async t => {
+  const failures = [
+    ['a string', (stream) => stream.destroy('storage offline'), 'storage offline'],
+    ['a frozen error', (stream) => stream.destroy(Object.freeze(new Error('storage offline'))), 'storage offline'],
+    [
+      'an error with a read-only statusCode',
+      (stream) => stream.destroy(Object.defineProperty(new Error('moved'), 'statusCode', { value: 302 })),
+      'moved'
+    ],
+    [
+      'an error whose statusCode getter throws',
+      (stream) => stream.destroy(Object.defineProperty(new Error('kaboom'), 'statusCode', {
+        get () { throw new Error('getter') }
+      })),
+      'kaboom'
+    ],
+    ['an undefined error', (stream) => setImmediate(() => stream.emit('error', undefined)), 'Request body stream error']
+  ]
+
+  for (const [name, fail, message] of failures) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      fastify.addHook('preParsing', async (req, reply, payload) => {
+        let failed = false
+        const stream = new Readable({
+          read () {
+            if (failed) {
+              return
+            }
+            failed = true
+            this.push('hello')
+            fail(this)
+          }
+        })
+        stream.receivedEncodedLength = 20
+        return stream
+      })
+      fastify.post('/', function (request, reply) {
+        t.assert.fail('should not be called')
+      })
+
+      const res = await fastify.inject({
+        method: 'POST',
+        url: '/',
+        headers: { 'content-type': 'text/plain' },
+        payload: 'hello world'
+      })
+      t.assert.strictEqual(res.statusCode, 400)
+      t.assert.deepStrictEqual(JSON.parse(res.payload), {
+        statusCode: 400,
+        error: 'Bad Request',
+        message
+      })
+      await fastify.close()
+    })
+  }
+})
+
+test('preParsing stream destroyed before its end answers 400 instead of hanging', async t => {
+  const fastify = Fastify()
+  fastify.addHook('preParsing', async (req, reply, payload) => {
+    let destroyed = false
+    const stream = new Readable({
+      read () {
+        if (destroyed) {
+          return
+        }
+        destroyed = true
+        this.push('hello')
+        this.destroy()
+      }
+    })
+    stream.receivedEncodedLength = 20
+    return stream
+  })
+  fastify.post('/', function (request, reply) {
+    t.assert.fail('should not be called')
+  })
+
+  const res = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'text/plain' },
+    payload: 'hello world'
+  })
+  t.assert.strictEqual(res.statusCode, 400)
+  t.assert.deepStrictEqual(JSON.parse(res.payload), {
+    statusCode: 400,
+    code: 'ERR_STREAM_PREMATURE_CLOSE',
+    error: 'Bad Request',
+    message: 'Request body stream closed before the end of the body'
+  })
+  await fastify.close()
+})
+
 test('preParsing hooks should handle errors', (t, testDone) => {
   t.plan(3)
 

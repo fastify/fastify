@@ -739,6 +739,73 @@ test('preClose execution order', (t, done) => {
   })
 })
 
+test('preClose hooks all run when one of them fails', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', async () => {
+    order.push('first')
+    throw new Error('first preClose failed')
+  })
+  fastify.addHook('preClose', async () => {
+    order.push('second')
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      order.push('child')
+    })
+  })
+  fastify.addHook('onClose', async () => {
+    order.push('onClose')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'first preClose failed' })
+  t.assert.deepStrictEqual(order, ['first', 'second', 'child', 'onClose'])
+})
+
+test('preClose hooks all run when a callback hook reports an error', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', (done) => {
+    order.push('first')
+    done(new Error('callback preClose failed'))
+  })
+  fastify.addHook('preClose', (done) => {
+    order.push('second')
+    done()
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'callback preClose failed' })
+  t.assert.deepStrictEqual(order, ['first', 'second'])
+})
+
+test('preClose failure in a child scope does not skip other scopes', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      order.push('child first')
+      throw new Error('child preClose failed')
+    })
+    child.addHook('preClose', async () => {
+      order.push('child second')
+    })
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      order.push('sibling')
+    })
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'child preClose failed' })
+  t.assert.deepStrictEqual(order, ['child first', 'child second', 'sibling'])
+})
+
 test('does not destroy connections with in-flight requests (forceCloseConnections - idle)', { skip: noSupport }, async t => {
   const fastify = Fastify({ forceCloseConnections: 'idle' })
 

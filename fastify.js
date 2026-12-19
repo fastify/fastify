@@ -418,7 +418,7 @@ function fastify (serverOptions) {
       fastify[kState].closing = true
       router.closeRoutes()
 
-      hookRunnerApplication('preClose', fastify[kAvvioBoot], fastify, function () {
+      hookRunnerApplication('preClose', fastify[kAvvioBoot], fastify, function (preCloseErr) {
         if (fastify[kState].listening) {
           /* istanbul ignore next: Cannot test this without Node.js core support */
           if (forceCloseConnections === 'idle' && options.serverFactory) {
@@ -450,13 +450,13 @@ function fastify (serverOptions) {
           instance.server.close(function (err) {
             /* c8 ignore next 6 */
             if (err && err.code !== 'ERR_SERVER_NOT_RUNNING') {
-              done(null)
+              done(preCloseErr || null)
             } else {
-              done()
+              done(preCloseErr)
             }
           })
         } else {
-          process.nextTick(done, null)
+          process.nextTick(done, preCloseErr || null)
         }
       })
     })

@@ -620,6 +620,43 @@ test('Boolean false request schema via the query alias rejects every request', a
   t.assert.strictEqual(handlerExecuted, false)
 })
 
+test('Boolean false response schemas fail closed instead of serializing the payload', async (t) => {
+  const fastify = Fastify()
+
+  fastify.get('/plain', {
+    handler: async () => ({ ok: true, secret: 'hidden' }),
+    schema: { response: { 200: false } }
+  })
+  fastify.get('/content', {
+    handler: async () => ({ ok: true, secret: 'hidden' }),
+    schema: {
+      response: {
+        200: {
+          content: {
+            'application/json': { schema: false }
+          }
+        }
+      }
+    }
+  })
+  fastify.get('/true', {
+    handler: async () => ({ ok: true }),
+    schema: { response: { 200: true } }
+  })
+
+  const plain = await fastify.inject({ method: 'GET', url: '/plain' })
+  t.assert.strictEqual(plain.statusCode, 500)
+  t.assert.strictEqual(plain.body.includes('secret'), false)
+
+  const content = await fastify.inject({ method: 'GET', url: '/content' })
+  t.assert.strictEqual(content.statusCode, 500)
+  t.assert.strictEqual(content.body.includes('secret'), false)
+
+  const allowed = await fastify.inject({ method: 'GET', url: '/true' })
+  t.assert.strictEqual(allowed.statusCode, 200)
+  t.assert.deepStrictEqual(allowed.json(), { ok: true })
+})
+
 test('Setting both query and querystring still throws (boolean false included)', async (t) => {
   const fastify = Fastify()
   fastify.get('/', {

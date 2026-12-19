@@ -243,6 +243,9 @@ section.
 - [`@stitchapi/fastify`](https://github.com/rejifald/StitchAPI/tree/main/packages/fastify)
   Decorate the app/request with a StitchAPI seam — request-scoped principal, SSE
   streaming, error mapping, and a Pino-logger bridge.
+- [`@unirate/fastify`](https://github.com/UniRate-API/fastify-unirate) Fastify
+  plugin for the [UniRate](https://unirateapi.com) currency exchange-rate API:
+  a typed client decorator for rates and conversion, plus optional proxy routes.
 - [`@validex/fastify`](https://github.com/chiptoma/validex/tree/main/packages/fastify)
   Zod 4 validation plugin with 25 typed rules, structured error codes, and
   `request.validate()` decorator.

@@ -292,3 +292,30 @@ test('does not mutate options.method array', async t => {
     t.assert.strictEqual(res.statusCode, 200)
   }
 })
+
+test('preserves GET and HEAD detection regardless of method order', async t => {
+  const fastify = Fastify()
+  const generatedHeadRoutes = []
+
+  fastify.addHook('onRoute', (routeOptions) => {
+    if (routeOptions.isGeneratedHeadRoute) {
+      generatedHeadRoutes.push(routeOptions.url)
+    }
+  })
+
+  fastify.route({
+    method: ['get', 'post'],
+    url: '/get-first',
+    handler: async () => ({ ok: true })
+  })
+
+  fastify.route({
+    method: ['head', 'get'],
+    url: '/head-first',
+    handler: async () => ({ ok: true })
+  })
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/get-first' })
+  t.assert.strictEqual(headRes.statusCode, 200)
+  t.assert.deepStrictEqual(generatedHeadRoutes, ['/get-first'])
+})

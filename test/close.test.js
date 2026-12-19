@@ -666,16 +666,22 @@ test('preClose async', async t => {
 })
 
 for (const value of [null, undefined]) {
-  test(`preClose rejects when a hook rejects with ${value}`, async t => {
-    const fastify = Fastify()
-    const nextHook = t.mock.fn()
-    fastify.addHook('preClose', () => Promise.reject(value))
-    fastify.addHook('preClose', nextHook)
+  for (const [style, hook] of [
+    ['sync', () => { throw value }],
+    ['callback', function (_done) { throw value }],
+    ['async', async () => { throw value }]
+  ]) {
+    test(`preClose rejects when the ${style} hook throws ${value}`, async t => {
+      const fastify = Fastify()
+      const nextHook = t.mock.fn()
+      fastify.addHook('preClose', hook)
+      fastify.addHook('preClose', nextHook)
 
-    await fastify.ready()
-    await t.assert.rejects(fastify.close(), { code: 'FST_ERR_SEND_UNDEFINED_ERR' })
-    t.assert.strictEqual(nextHook.mock.callCount(), 0)
-  })
+      await fastify.ready()
+      await t.assert.rejects(fastify.close(), { code: 'FST_ERR_SEND_UNDEFINED_ERR' })
+      t.assert.strictEqual(nextHook.mock.callCount(), 0)
+    })
+  }
 }
 
 test('preClose runs exactly once with a child plugin', async t => {

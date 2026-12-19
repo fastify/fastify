@@ -274,3 +274,21 @@ test('invalid schema - route', (t, done) => {
     done()
   })
 })
+
+test('does not mutate options.method array', async t => {
+  const fastify = Fastify()
+  const methods = Object.freeze(['get', 'head', 'post'])
+
+  fastify.route({
+    method: methods,
+    url: '/frozen-methods',
+    handler: async () => ({ ok: true })
+  })
+
+  t.assert.deepStrictEqual(methods, ['get', 'head', 'post'])
+
+  for (const method of ['GET', 'HEAD', 'POST']) {
+    const res = await fastify.inject({ method, url: '/frozen-methods' })
+    t.assert.strictEqual(res.statusCode, 200)
+  }
+})

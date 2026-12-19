@@ -544,6 +544,27 @@ test('preSerialization hooks should handle errors', (t, testDone) => {
   })
 })
 
+test('handler result is discarded while an async onError hook is still running', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('preHandler', async (req, reply) => {
+    reply.send(new Error('kaboom'))
+  })
+  fastify.addHook('onError', async () => {
+    await new Promise(resolve => setImmediate(resolve))
+  })
+  fastify.get('/', () => 'handler result')
+
+  const response = await fastify.inject('/')
+  t.assert.strictEqual(response.statusCode, 500)
+  t.assert.deepStrictEqual(response.json(), {
+    statusCode: 500,
+    error: 'Internal Server Error',
+    message: 'kaboom'
+  })
+})
+
 test('preValidation hooks should handle throwing null', (t, testDone) => {
   t.plan(4)
   const fastify = Fastify()

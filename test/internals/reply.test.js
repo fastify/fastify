@@ -1954,6 +1954,34 @@ test('invalid response headers should not crash the server', async t => {
   await fastify.close()
 })
 
+test('invalid response headers should not crash the server after an async hook', async t => {
+  for (const hook of ['preValidation', 'preHandler']) {
+    await t.test(hook, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      fastify.addHook(hook, async () => {})
+      fastify.get('/', (req, reply) => {
+        reply.header('content-disposition', `attachment; filename="${req.query.name}"`)
+        return 'file body'
+      })
+
+      const response = await fastify.inject({
+        method: 'GET',
+        url: `/?name=${encodeURIComponent('отчёт.csv')}`
+      })
+
+      t.assert.strictEqual(response.statusCode, 500)
+      t.assert.deepStrictEqual(response.json(), {
+        statusCode: 500,
+        code: 'ERR_INVALID_CHAR',
+        error: 'Internal Server Error',
+        message: 'Invalid character in header content ["content-disposition"]'
+      })
+    })
+  }
+})
+
 test('invalid response headers when sending back an error', async t => {
   const fastify = Fastify()
   fastify.route({

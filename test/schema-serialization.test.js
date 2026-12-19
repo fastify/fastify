@@ -97,6 +97,108 @@ test('reuse parsed content type when selecting response serializer', async t => 
   t.assert.ok(ContentType.cache.get(normalizedContentType))
 })
 
+test('Match response content keys by their essence media type', async t => {
+  for (const key of ['Application/JSON', 'application/json; charset=utf-8', ' application/json ']) {
+    const fastify = Fastify()
+
+    fastify.get('/', {
+      schema: {
+        response: {
+          200: {
+            content: {
+              [key]: {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' }
+                  },
+                  additionalProperties: false
+                }
+              }
+            }
+          }
+        }
+      }
+    }, async () => ({ name: 'foo', secret: 'should-not-leak' }))
+
+    const response = await fastify.inject('/')
+    t.assert.strictEqual(response.statusCode, 200, key)
+    t.assert.deepStrictEqual(response.json(), { name: 'foo' }, key)
+    t.assert.ok(!response.body.includes('secret'), key)
+  }
+})
+
+test('duplicate case-equivalent response content schema keys are rejected', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            'application/json': { schema: { type: 'object' } },
+            'Application/JSON': { schema: { type: 'object' } }
+          }
+        }
+      }
+    }
+  }, async () => 'ok')
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE')
+    t.assert.match(err.message, /Invalid media type 'Application\/JSON' in the response schema content: same media type as 'application\/json'/)
+    return true
+  })
+})
+
+test('invalid response content schema key is rejected', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            foo: { schema: { type: 'object' } }
+          }
+        }
+      }
+    }
+  }, async () => 'ok')
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE')
+    t.assert.match(err.message, /Invalid media type 'foo' in the response schema content: expected type\/subtype/)
+    return true
+  })
+})
+
+test('response content wildcard key remains supported', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            ' */* ': {
+              schema: {
+                type: 'object',
+                properties: { name: { type: 'string' } },
+                additionalProperties: false
+              }
+            }
+          }
+        }
+      }
+    }
+  }, async () => ({ name: 'foo', secret: 'should-not-leak' }))
+
+  const response = await fastify.inject('/')
+  t.assert.strictEqual(response.statusCode, 200)
+  t.assert.deepStrictEqual(response.json(), { name: 'foo' })
+})
+
 test('Different content types', (t, testDone) => {
   t.plan(46)
 

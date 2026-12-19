@@ -493,8 +493,8 @@ Serialization](../Reference/Validation-and-Serialization.md) to learn more.
 Fastify has first-class support for JSON. It is extremely optimized to parse
 JSON bodies and serialize JSON output.
 
-To speed up JSON serialization (yes, it is slow!) use the `response` key of the
-schema option as shown in the following example:
+To use schema-based JSON serialization, set the `response` key of the schema
+option as shown in the following example:
 ```js
 /**
  * @type {import('fastify').RouteShorthandOptions}
@@ -517,11 +517,12 @@ fastify.get('/', opts, async (request, reply) => {
   return { hello: 'world' }
 })
 ```
-By specifying a schema as shown, you can speed up serialization by a factor of
-2-3. This also helps to protect against leakage of potentially sensitive data,
-since Fastify will serialize only the data present in the response schema. Read
-[Validation and Serialization](../Reference/Validation-and-Serialization.md) to
-learn more.
+A response schema can help prevent accidental disclosure by specifying which
+fields Fastify serializes. It can also improve serialization speed, depending on
+the response shape, serializer, and Node.js version. For performance-sensitive
+routes, benchmark representative payloads on the Node.js version you deploy.
+Read [Validation and Serialization](../Reference/Validation-and-Serialization.md)
+to learn more.
 
 ### Parsing request payloads
 <a id="request-payload"></a>

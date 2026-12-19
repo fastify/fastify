@@ -2630,3 +2630,193 @@ test('header schema propertyNames lowercasing does not mutate the input schema',
   t.assert.strictEqual(JSON.stringify(schema), schemaBefore)
   t.assert.strictEqual(JSON.stringify(headers), headersBefore)
 })
+
+test('header schema with literal $ref inside data/annotation keywords does not emit FSTSEC002 and keeps $id normalization', async t => {
+  const spyData = spyWarning(FSTSEC002)
+  t.after(spyData.restore)
+
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'headers-with-literal-ref',
+    type: 'object',
+    required: ['X-Api-Key'],
+    properties: {
+      'X-Api-Key': {
+        type: 'string',
+        examples: [{ $ref: 'not-a-schema-ref' }],
+        default: { $ref: 'literal-default' }
+      },
+      'X-Obj': {
+        type: 'object',
+        const: { $ref: 'literal-const' },
+        enum: [{ $ref: 'literal-enum' }]
+      }
+    }
+  })
+  fastify.get('/', {
+    schema: { headers: fastify.getSchema('headers-with-literal-ref') }
+  }, async () => ({ ok: true }))
+
+  await fastify.ready()
+
+  t.assert.strictEqual(spyData.callCount(), 0)
+
+  const valid = await fastify.inject({
+    method: 'GET',
+    url: '/',
+    headers: { 'X-Api-Key': 'secret' }
+  })
+  t.assert.strictEqual(valid.statusCode, 200)
+  t.assert.deepStrictEqual(valid.json(), { ok: true })
+})
+
+test('header schema with literal local $ref inside propertyNames annotation keywords does not emit FSTSEC003', async t => {
+  const spyData = spyWarning(FSTSEC003)
+  t.after(spyData.restore)
+
+  const fastify = Fastify()
+  fastify.get('/', {
+    schema: {
+      headers: {
+        type: 'object',
+        propertyNames: {
+          enum: ['X-Allowed'],
+          examples: [{ $ref: '#not-a-ref' }],
+          default: { $ref: '#also-not-a-ref' }
+        }
+      }
+    }
+  }, async () => ({ ok: true }))
+
+  await fastify.ready()
+
+  t.assert.strictEqual(spyData.callCount(), 0)
+})
+
+test('header schema still emits FSTSEC002 for real external $ref under properties named examples/default and inside dependencies', async t => {
+  const spyData = spyWarning(FSTSEC002)
+  t.after(spyData.restore)
+
+  const fastify = Fastify()
+  fastify.addSchema({
+    $id: 'http://example.com/ref-str',
+    type: 'string'
+  })
+  fastify.post('/prop-default', {
+    schema: {
+      headers: {
+        type: 'object',
+        properties: {
+          default: { $ref: 'http://example.com/ref-str#' }
+        }
+      }
+    }
+  }, async () => ({ ok: true }))
+  fastify.post('/prop-examples', {
+    schema: {
+      headers: {
+        type: 'object',
+        properties: {
+          examples: { $ref: 'http://example.com/ref-str#' }
+        }
+      }
+    }
+  }, async () => ({ ok: true }))
+  fastify.post('/dep-schema', {
+    schema: {
+      headers: {
+        type: 'object',
+        dependencies: {
+          'X-A': ['X-B'],
+          'X-C': null,
+          'X-D': { $ref: 'http://example.com/ref-str#' }
+        }
+      }
+    }
+  }, async () => ({ ok: true }))
+  fastify.post('/null-map', {
+    schema: {
+      headers: {
+        type: 'object',
+        properties: null,
+        dependencies: null
+      }
+    }
+  }, async () => ({ ok: true }))
+
+  await t.assert.rejects(fastify.ready())
+  t.assert.strictEqual(spyData.callCount(), 3)
+})
+
+test('header schema normalization guards malformed dependentRequired and non-string array entries', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/bad-dep-req', {
+    schema: {
+      headers: {
+        type: 'object',
+        dependentRequired: { 'X-A': 'not-an-array' }
+      }
+    }
+  }, async () => ({ ok: true }))
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_VALIDATION_BUILD')
+    t.assert.ok(!err.message.includes('map is not a function'))
+    return true
+  })
+
+  const fastify2 = Fastify()
+  fastify2.get('/bad-req-item', {
+    schema: {
+      headers: {
+        type: 'object',
+        required: [123]
+      }
+    }
+  }, async () => ({ ok: true }))
+
+  await t.assert.rejects(fastify2.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_VALIDATION_BUILD')
+    t.assert.ok(!err.message.includes('toLowerCase is not a function'))
+    return true
+  })
+})
+
+test('header schema normalization traverses Draft 2020-12 prefixItems and detects external $ref inside it', async t => {
+  const { compileSchemasForValidation } = require('../lib/validation')
+  const spyData = spyWarning(FSTSEC002)
+  t.after(spyData.restore)
+
+  let captured = null
+  const context = {
+    config: { method: 'GET', url: '/prefix' },
+    schema: {
+      headers: {
+        type: 'object',
+        properties: {
+          'X-Tuple': {
+            type: 'array',
+            prefixItems: [
+              {
+                type: 'object',
+                required: ['X-Nested'],
+                properties: { 'X-Nested': { $ref: 'http://example.com/ext#' } }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+
+  compileSchemasForValidation(context, ({ schema }) => {
+    captured = schema
+    return () => true
+  }, false)
+
+  t.assert.deepStrictEqual(captured.properties['x-tuple'].prefixItems[0].required, ['x-nested'])
+  t.assert.ok(Object.hasOwn(captured.properties['x-tuple'].prefixItems[0].properties, 'x-nested'))
+  t.assert.strictEqual(spyData.callCount(), 1)
+  t.assert.deepStrictEqual(spyData.calls[0].arguments, ['GET', '/prefix', 'http://example.com/ext#'])
+})

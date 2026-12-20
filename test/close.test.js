@@ -806,6 +806,71 @@ test('preClose failure in a child scope does not skip other scopes', async t => 
   t.assert.deepStrictEqual(order, ['child first', 'child second', 'sibling'])
 })
 
+test('preClose hook after a timed out hook still runs', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  const order = []
+
+  fastify.addHook('preClose', function hangingFirst (done) {
+    order.push('hangingFirst')
+  })
+  fastify.addHook('preClose', async function innocentSecond () {
+    order.push('innocentSecond')
+  })
+  fastify.addHook('preClose', async function thirdHook () {
+    order.push('thirdHook')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'preClose\' hook "hangingFirst" timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+  t.assert.deepStrictEqual(order, ['hangingFirst', 'innocentSecond', 'thirdHook'])
+})
+
+test('child preClose hooks still run when a parent hook times out', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  const order = []
+
+  fastify.addHook('preClose', function parentHanging (done) {
+    order.push('parentHanging')
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async function childFirst () {
+      order.push('childFirst')
+    })
+    child.addHook('preClose', async function childSecond () {
+      order.push('childSecond')
+    })
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'preClose\' hook "parentHanging" timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+  t.assert.deepStrictEqual(order, ['parentHanging', 'childFirst', 'childSecond'])
+})
+
+test('timed out anonymous preClose hook does not blame the next hook', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  const order = []
+
+  fastify.addHook('preClose', (done) => {
+    order.push('anonymous')
+  })
+  fastify.addHook('preClose', async function trailingNamed () {
+    order.push('trailingNamed')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'preClose\' hook timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+  t.assert.deepStrictEqual(order, ['anonymous', 'trailingNamed'])
+})
+
 test('does not destroy connections with in-flight requests (forceCloseConnections - idle)', { skip: noSupport }, async t => {
   const fastify = Fastify({ forceCloseConnections: 'idle' })
 

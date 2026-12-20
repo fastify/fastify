@@ -215,3 +215,29 @@ test('code should handle onSend hook on 204', (t, done) => {
     done()
   })
 })
+
+test('code should drop content headers set on a 204 without a payload', async (t) => {
+  t.plan(9)
+
+  const fastify = Fastify()
+
+  fastify.get('/header', function (request, reply) {
+    reply.code(204).header('content-type', 'application/json').header('content-length', '5').send()
+  })
+
+  fastify.get('/null', async function (request, reply) {
+    reply.code(204).header('content-length', '5')
+    return null
+  })
+
+  fastify.get('/response', function (request, reply) {
+    return new Response(null, { status: 204, headers: { 'content-type': 'text/plain', 'content-length': '0' } })
+  })
+
+  for (const url of ['/header', '/null', '/response']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 204)
+    t.assert.strictEqual(res.headers['content-length'], undefined)
+    t.assert.strictEqual(res.headers['content-type'], undefined)
+  }
+})

@@ -260,3 +260,31 @@ test('http2 large buffer replies can be cancelled without rejecting the next str
     large.end()
   })
 })
+
+test('http2 204 without a payload drops a content-length set by the handler', async t => {
+  t.plan(3)
+
+  const fastify = Fastify({ http2: true })
+
+  fastify.get('/', function (req, reply) {
+    reply.code(204).header('content-length', '5').send()
+  })
+
+  t.after(() => fastify.close())
+  await fastify.listen({ port: 0 })
+
+  // A client resets the stream of a 204 response that declares a length
+  const client = http2.connect(`http://localhost:${fastify.server.address().port}`)
+  t.after(() => client.close())
+  const headers = await new Promise((resolve, reject) => {
+    const req = client.request({ ':path': '/' })
+    req.on('response', resolve)
+    req.on('error', reject)
+    req.resume()
+    req.end()
+  })
+
+  t.assert.strictEqual(headers[':status'], 204)
+  t.assert.strictEqual(headers['content-length'], undefined)
+  t.assert.strictEqual(headers['content-type'], undefined)
+})

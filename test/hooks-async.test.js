@@ -380,10 +380,27 @@ test('preParsing stream failures that cannot carry a statusCode still answer 400
       })))),
       'Request body stream error'
     ],
-    ['an undefined error', (stream) => setImmediate(() => stream.emit('error', undefined)), 'Request body stream error']
+    ['an undefined error', (stream) => setImmediate(() => stream.emit('error', undefined)), 'Request body stream error'],
+    [
+      'a frozen error with a code',
+      (stream) => {
+        const err = new Error('storage offline')
+        err.code = 'E_FROZEN'
+        stream.destroy(Object.freeze(err))
+      },
+      'storage offline',
+      'E_FROZEN'
+    ],
+    [
+      'a frozen error whose code getter throws',
+      (stream) => setImmediate(() => stream.emit('error', Object.freeze(Object.defineProperty(new Error('kaboom'), 'code', {
+        get () { throw new Error('getter') }
+      })))),
+      'kaboom'
+    ]
   ]
 
-  for (const [name, fail, message] of failures) {
+  for (const [name, fail, message, code] of failures) {
     await t.test(name, async t => {
       const fastify = Fastify()
       fastify.addHook('preParsing', async (req, reply, payload) => {
@@ -412,11 +429,15 @@ test('preParsing stream failures that cannot carry a statusCode still answer 400
         payload: 'hello world'
       })
       t.assert.strictEqual(res.statusCode, 400)
-      t.assert.deepStrictEqual(JSON.parse(res.payload), {
+      const expected = {
         statusCode: 400,
         error: 'Bad Request',
         message
-      })
+      }
+      if (code !== undefined) {
+        expected.code = code
+      }
+      t.assert.deepStrictEqual(JSON.parse(res.payload), expected)
       await fastify.close()
     })
   }

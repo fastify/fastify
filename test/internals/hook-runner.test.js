@@ -447,3 +447,31 @@ test('onSendHookRunner - Be able to exit before its natural end', t => {
     t.assert.fail('this should not be called')
   }
 })
+
+test('onSendHookRunner - A throw from the final callback after a promise is passed back to it', async t => {
+  const originalRequest = { body: null }
+  const originalReply = { request: originalRequest }
+  const v1 = { hello: 'world' }
+  const v2 = { ciao: 'mondo' }
+  const boom = new Error('boom')
+  const calls = []
+
+  await new Promise(resolve => {
+    onSendHookRunner([fn1], originalRequest, originalReply, v1, done)
+
+    function fn1 () {
+      return Promise.resolve(v2)
+    }
+
+    function done (err, request, reply, payload) {
+      calls.push({ err, payload })
+      if (err == null) throw boom
+      resolve()
+    }
+  })
+
+  t.assert.strictEqual(calls.length, 2)
+  t.assert.strictEqual(calls[0].err, null)
+  t.assert.deepStrictEqual(calls[0].payload, v2)
+  t.assert.strictEqual(calls[1].err, boom)
+})

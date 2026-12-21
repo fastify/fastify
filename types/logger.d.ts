@@ -123,6 +123,8 @@ export declare class LogController {
   serializerError (error: Error, request: FastifyRequest, reply: FastifyReply, metadata: { statusCode: number }): void
   serviceUnavailable (logger: FastifyBaseLogger, server: FastifyInstance): void
   onRequestAbortError (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
+  onErrorHookError (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
+  onTimeoutHookError (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
   replyAlreadySent (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
   headersAlreadySent (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
   replyThenRejection (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void

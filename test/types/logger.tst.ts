@@ -283,6 +283,8 @@ const rep = {} as FastifyReply
 const baseLogger = {} as FastifyBaseLogger
 const instance = {} as FastifyInstance
 expect(logController.onRequestAbortError).type.toBeCallableWith(new Error(), req, rep)
+expect(logController.onErrorHookError).type.toBeCallableWith(new Error(), req, rep)
+expect(logController.onTimeoutHookError).type.toBeCallableWith(new Error(), req, rep)
 expect(logController.replyAlreadySent).type.toBeCallableWith(new Error(), req, rep)
 expect(logController.headersAlreadySent).type.toBeCallableWith(new Error(), req, rep)
 expect(logController.replyThenRejection).type.toBeCallableWith(new Error(), req, rep)

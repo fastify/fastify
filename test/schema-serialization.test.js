@@ -1565,7 +1565,7 @@ test('fails closed when no response schema matches the status code', async t => 
   }
 })
 
-test('status codes other than 2xx, and 204, do not fail closed', async t => {
+test('status codes other than 2xx, 204 and 205 do not fail closed', async t => {
   const fastify = Fastify()
   t.after(() => fastify.close())
 
@@ -1600,6 +1600,10 @@ test('status codes other than 2xx, and 204, do not fail closed', async t => {
     reply.code(204)
     return { id: 1 }
   })
+  fastify.get('/reset-content', { schema: { response } }, async (req, reply) => {
+    reply.code(205)
+    return { id: 1 }
+  })
 
   const expected = {
     '/hook': [401, { reason: 'unauthorized' }],
@@ -1615,6 +1619,10 @@ test('status codes other than 2xx, and 204, do not fail closed', async t => {
   const noContent = await fastify.inject('/no-content')
   t.assert.strictEqual(noContent.statusCode, 204)
   t.assert.strictEqual(noContent.payload, '')
+
+  const resetContent = await fastify.inject('/reset-content')
+  t.assert.strictEqual(resetContent.statusCode, 205)
+  t.assert.strictEqual(resetContent.payload, '')
 })
 
 test('a status code class or default response schema still matches', async t => {

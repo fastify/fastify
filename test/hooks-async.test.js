@@ -371,6 +371,15 @@ test('preParsing stream failures that cannot carry a statusCode still answer 400
       })),
       'kaboom'
     ],
+    [
+      'a frozen error whose message getter throws',
+      // Emitted directly: destroy() reads the stack, which reads `message`
+      // and would surface the getter error instead of this one.
+      (stream) => setImmediate(() => stream.emit('error', Object.freeze(Object.defineProperty(new Error('kaboom'), 'message', {
+        get () { throw new Error('getter') }
+      })))),
+      'Request body stream error'
+    ],
     ['an undefined error', (stream) => setImmediate(() => stream.emit('error', undefined)), 'Request body stream error']
   ]
 
@@ -448,6 +457,68 @@ test('preParsing stream destroyed before its end answers 400 instead of hanging'
     message: 'Request body stream closed before the end of the body'
   })
   await fastify.close()
+})
+
+test('preParsing stream emitting more than one terminal event answers once', async t => {
+  // A broken stream can emit a second terminal event while the first one is
+  // being handled; the first event must win and the request answered once.
+  const cases = [
+    [
+      'close after error',
+      (stream) => stream.on('error', () => stream.emit('close')),
+      (stream) => stream.destroy(new Error('storage offline')),
+      'Request body stream closed before the end of the body'
+    ],
+    [
+      'error after close',
+      (stream) => stream.on('close', () => stream.emit('error', new Error('storage offline'))),
+      (stream) => stream.destroy(),
+      'storage offline'
+    ],
+    [
+      'close after end',
+      (stream) => stream.on('end', () => stream.emit('close')),
+      (stream) => {
+        stream.push('hello world')
+        stream.push(null)
+      },
+      'Request body stream closed before the end of the body'
+    ]
+  ]
+
+  for (const [name, setup, fail, message] of cases) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      fastify.addHook('preParsing', async (req, reply, payload) => {
+        let started = false
+        const stream = new Readable({
+          read () {
+            if (started) {
+              return
+            }
+            started = true
+            fail(this)
+          }
+        })
+        setup(stream)
+        stream.receivedEncodedLength = 20
+        return stream
+      })
+      fastify.post('/', function (request, reply) {
+        t.assert.fail('should not be called')
+      })
+
+      const res = await fastify.inject({
+        method: 'POST',
+        url: '/',
+        headers: { 'content-type': 'text/plain' },
+        payload: 'hello world'
+      })
+      t.assert.strictEqual(res.statusCode, 400)
+      t.assert.strictEqual(JSON.parse(res.payload).message, message)
+      await fastify.close()
+    })
+  }
 })
 
 test('preParsing hooks should handle errors', (t, testDone) => {

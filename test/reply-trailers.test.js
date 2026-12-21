@@ -759,3 +759,31 @@ test('throw error when trailer header value is not function', (t, testDone) => {
     testDone()
   })
 })
+
+test('errors thrown by res.addTrailers do not crash the server', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.get('/bad-trailer', (req, reply) => {
+    reply.trailer('ETag', (reply, payload, done) => done(null, 'abc'))
+    reply.raw.addTrailers = () => {
+      const err = new Error('kaboom')
+      err.code = 'ERR_INVALID_CHAR'
+      throw err
+    }
+    reply.send('body')
+  })
+  fastify.get('/health', async () => 'ok')
+
+  await fastify.listen({ port: 0 })
+  const base = `http://127.0.0.1:${fastify.server.address().port}`
+
+  await t.assert.rejects(async () => {
+    const response = await fetch(`${base}/bad-trailer`)
+    await response.text()
+  })
+
+  const health = await fetch(`${base}/health`)
+  t.assert.strictEqual(health.status, 200)
+  t.assert.strictEqual(await health.text(), 'ok')
+})

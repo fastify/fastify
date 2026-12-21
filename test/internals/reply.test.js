@@ -1982,6 +1982,124 @@ test('invalid response headers should not crash the server after an async hook',
   }
 })
 
+test('invalid response headers are handled when the reply completes after an async stage', async t => {
+  const callbackOnSend = (req, reply, payload, done) => {
+    setTimeout(done, 5, null, payload)
+  }
+  const attachment = (req, reply) =>
+    reply.header('content-disposition', `attachment; filename="${req.query.name}"`)
+  const url = '/dl?name=%E6%96%87.txt'
+
+  async function assertInvalidHeaderHandled (t, setup) {
+    const fastify = Fastify()
+    t.after(() => fastify.close())
+
+    setup(fastify)
+    fastify.get('/health', async () => 'ok')
+
+    const response = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(response.statusCode, 500)
+    t.assert.strictEqual(response.json().code, 'ERR_INVALID_CHAR')
+
+    const health = await fastify.inject('/health')
+    t.assert.strictEqual(health.statusCode, 200)
+  }
+
+  await t.test('callback handler', async t => {
+    await assertInvalidHeaderHandled(t, fastify => {
+      fastify.get('/dl', (req, reply) => {
+        setTimeout(() => attachment(req, reply).send('data'), 5)
+      })
+    })
+  })
+
+  for (const hookName of ['preValidation', 'preHandler']) {
+    await t.test(`callback ${hookName}`, async t => {
+      await assertInvalidHeaderHandled(t, fastify => {
+        fastify.addHook(hookName, (req, reply, done) => {
+          setTimeout(done, 5)
+        })
+        fastify.get('/dl', (req, reply) => {
+          attachment(req, reply)
+          return 'data'
+        })
+      })
+    })
+  }
+
+  await t.test('callback onSend with sync handler', async t => {
+    await assertInvalidHeaderHandled(t, fastify => {
+      fastify.addHook('onSend', callbackOnSend)
+      fastify.get('/dl', (req, reply) => {
+        attachment(req, reply)
+        return 'data'
+      })
+    })
+  })
+
+  await t.test('callback onSend with async handler', async t => {
+    await assertInvalidHeaderHandled(t, fastify => {
+      fastify.addHook('onSend', callbackOnSend)
+      fastify.get('/dl', async (req, reply) => {
+        attachment(req, reply)
+        return 'data'
+      })
+    })
+  })
+
+  await t.test('callback onSend with stream payload', async t => {
+    await assertInvalidHeaderHandled(t, fastify => {
+      fastify.addHook('onSend', callbackOnSend)
+      fastify.get('/dl', (req, reply) => {
+        attachment(req, reply)
+        return Readable.from(['data'])
+      })
+    })
+  })
+
+  await t.test('callback preSerialization without onSend', async t => {
+    await assertInvalidHeaderHandled(t, fastify => {
+      fastify.addHook('preSerialization', (req, reply, payload, done) => {
+        setTimeout(done, 5, null, payload)
+      })
+      fastify.get('/dl', (req, reply) => {
+        attachment(req, reply)
+        return { data: true }
+      })
+    })
+  })
+})
+
+test('a custom serializer that throws for a returned string payload answers with a 500', async t => {
+  const useSerializer = reply => reply.type('application/json').serializer(() => {
+    throw new Error('serializer boom')
+  })
+
+  for (const [name, handler] of [
+    ['sync handler', (req, reply) => { useSerializer(reply); return 'data' }],
+    ['async handler', async (req, reply) => { useSerializer(reply); return 'data' }]
+  ]) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      fastify.get('/', handler)
+      fastify.get('/health', async () => 'ok')
+
+      const response = await fastify.inject('/')
+      t.assert.strictEqual(response.statusCode, 500)
+      t.assert.deepStrictEqual(response.json(), {
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'serializer boom'
+      })
+
+      const health = await fastify.inject('/health')
+      t.assert.strictEqual(health.statusCode, 200)
+    })
+  }
+})
+
 test('invalid response headers when sending back an error', async t => {
   const fastify = Fastify()
   fastify.route({

@@ -222,3 +222,40 @@ test('bodyLimit should use byte length for UTF-8 strings, not character length',
     t.assert.strictEqual(result.json().length, 1) // 1 character
   })
 })
+
+test('addContentTypeParser applies each instance bodyLimit when the options object is shared', async t => {
+  t.plan(3)
+
+  const options = { parseAs: 'string' }
+
+  function build (bodyLimit) {
+    const fastify = Fastify({ bodyLimit })
+    t.after(() => fastify.close())
+    fastify.addContentTypeParser('application/x-custom', options, (request, body, done) => done(null, body))
+    fastify.post('/', async request => request.body)
+    return fastify
+  }
+
+  const large = build(100)
+  const small = build(5)
+  const request = {
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'application/x-custom' },
+    payload: 'x'.repeat(50)
+  }
+
+  t.assert.strictEqual((await large.inject(request)).statusCode, 200)
+  t.assert.strictEqual((await small.inject(request)).statusCode, 413)
+  t.assert.deepStrictEqual(options, { parseAs: 'string' })
+})
+
+test('addContentTypeParser accepts a frozen options object', t => {
+  t.plan(1)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addContentTypeParser('application/x-custom', Object.freeze({ parseAs: 'string' }), (request, body, done) => done(null, body))
+  t.assert.ok(fastify.hasContentTypeParser('application/x-custom'))
+})

@@ -777,3 +777,107 @@ test('does not destroy connections with in-flight requests (default options)', a
   t.assert.strictEqual(response.statusCode, 200)
   t.assert.deepStrictEqual(await response.body.json(), { hello: 'world' })
 })
+
+test('listen() after close() rejects when the server never listened', async t => {
+  const fastify = Fastify()
+  await fastify.ready()
+  await fastify.close()
+
+  await t.assert.rejects(fastify.listen({ port: 0, host: '127.0.0.1' }), { code: 'FST_ERR_REOPENED_CLOSE_SERVER' })
+  t.assert.strictEqual(fastify.server.listening, false)
+})
+
+test('listen() callback gets an error after close() when the server never listened', async t => {
+  const fastify = Fastify()
+  await fastify.ready()
+  await fastify.close()
+
+  const err = await new Promise(resolve => {
+    fastify.listen({ port: 0, host: '127.0.0.1' }, resolve)
+  })
+  t.assert.strictEqual(err.code, 'FST_ERR_REOPENED_CLOSE_SERVER')
+  t.assert.strictEqual(fastify.server.listening, false)
+})
+
+for (const host of ['127.0.0.1', 'localhost']) {
+  test(`close() while listen() waits for ready() does not open the server (${host})`, async t => {
+    const fastify = Fastify()
+    const listening = fastify.listen({ port: 0, host })
+    await fastify.close()
+
+    await t.assert.rejects(listening, { code: 'FST_ERR_REOPENED_CLOSE_SERVER' })
+    t.assert.strictEqual(fastify.server.listening, false)
+    t.assert.deepStrictEqual(fastify.addresses(), [])
+  })
+
+  test(`close() while listen() waits for ready() calls the callback with an error (${host})`, async t => {
+    const fastify = Fastify()
+    const listened = new Promise(resolve => fastify.listen({ port: 0, host }, resolve))
+    await fastify.close()
+
+    const err = await listened
+    t.assert.strictEqual(err.code, 'FST_ERR_REOPENED_CLOSE_SERVER')
+    t.assert.strictEqual(fastify.server.listening, false)
+    t.assert.deepStrictEqual(fastify.addresses(), [])
+  })
+}
+
+test('listen() after an aborted listen() rejects in both forms', async t => {
+  const fastify = Fastify()
+  const controller = new AbortController()
+  const first = fastify.listen({ port: 0, host: '127.0.0.1', signal: controller.signal })
+  controller.abort()
+  t.assert.strictEqual(await first, undefined)
+
+  await t.assert.rejects(fastify.listen({ port: 0, host: '127.0.0.1' }), { code: 'FST_ERR_REOPENED_CLOSE_SERVER' })
+  const err = await new Promise(resolve => {
+    fastify.listen({ port: 0, host: '127.0.0.1' }, resolve)
+  })
+  t.assert.strictEqual(err.code, 'FST_ERR_REOPENED_CLOSE_SERVER')
+  t.assert.strictEqual(fastify.server.listening, false)
+})
+
+test('close() while server.listen() resolves the host name settles listen()', async t => {
+  for (const form of ['promise', 'callback']) {
+    const fastify = Fastify()
+    const listen = fastify.server.listen
+    fastify.server.listen = function (...args) {
+      const result = listen.apply(this, args)
+      // 'localhost' is looked up asynchronously, so the server is not bound yet
+      fastify.close()
+      return result
+    }
+
+    const outcome = form === 'promise'
+      ? fastify.listen({ port: 0, host: 'localhost' }).then(() => null, err => err)
+      : new Promise(resolve => fastify.listen({ port: 0, host: 'localhost' }, resolve))
+    const err = await outcome
+    t.assert.strictEqual(err?.code, 'FST_ERR_REOPENED_CLOSE_SERVER', form)
+    t.assert.strictEqual(fastify.server.listening, false, form)
+  }
+})
+
+test('an abort signal while server.listen() resolves the host name keeps the abort contract', async t => {
+  for (const form of ['promise', 'callback']) {
+    const fastify = Fastify()
+    const controller = new AbortController()
+    const listen = fastify.server.listen
+    fastify.server.listen = function (...args) {
+      const result = listen.apply(this, args)
+      controller.abort()
+      return result
+    }
+
+    if (form === 'promise') {
+      const address = await fastify.listen({ port: 0, host: 'localhost', signal: controller.signal })
+      t.assert.strictEqual(address, undefined)
+    } else {
+      // as for an abort during ready(), the callback is not called
+      let called = false
+      fastify.listen({ port: 0, host: 'localhost', signal: controller.signal }, () => { called = true })
+      await new Promise(resolve => fastify.server.once('close', () => setImmediate(resolve)))
+      t.assert.strictEqual(called, false)
+    }
+    t.assert.strictEqual(fastify.server.listening, false, form)
+  }
+})

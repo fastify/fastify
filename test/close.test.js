@@ -871,6 +871,43 @@ test('timed out anonymous preClose hook does not blame the next hook', async t =
   t.assert.deepStrictEqual(order, ['anonymous', 'trailingNamed'])
 })
 
+for (const value of [null, undefined]) {
+  for (const [style, hook] of [
+    ['sync', () => { throw value }],
+    ['callback', function (_done) { throw value }],
+    ['async', async () => { throw value }]
+  ]) {
+    test(`preClose rejects and remaining hooks run when the ${style} hook throws ${value}`, async t => {
+      const fastify = Fastify()
+      const nextHook = t.mock.fn()
+      fastify.addHook('preClose', hook)
+      fastify.addHook('preClose', nextHook)
+
+      await fastify.ready()
+      await t.assert.rejects(fastify.close(), { code: 'FST_ERR_SEND_UNDEFINED_ERR' })
+      t.assert.strictEqual(nextHook.mock.callCount(), 1)
+    })
+  }
+}
+
+test('preClose callback hook that calls done and then throws fails close', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', (done) => {
+    order.push('first')
+    done()
+    throw new Error('thrown after done')
+  })
+  fastify.addHook('preClose', async () => {
+    order.push('second')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'thrown after done' })
+  t.assert.deepStrictEqual(order, ['first', 'second'])
+})
+
 test('does not destroy connections with in-flight requests (forceCloseConnections - idle)', { skip: noSupport }, async t => {
   const fastify = Fastify({ forceCloseConnections: 'idle' })
 

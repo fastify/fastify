@@ -2,6 +2,7 @@
 
 const net = require('node:net')
 const zlib = require('node:zlib')
+const { PassThrough } = require('node:stream')
 const { test } = require('node:test')
 const Fastify = require('..')
 
@@ -19,6 +20,19 @@ async function addGunzipHook (app) {
     })
     payload.pipe(unzip)
     return unzip
+  })
+}
+
+// A second hook that wraps the stream of the previous one. It forwards
+// receivedEncodedLength so the body length check still sees the encoded size.
+function addPassThroughHook (app) {
+  app.addHook('preParsing', async (request, reply, payload) => {
+    const stream = new PassThrough()
+    Object.defineProperty(stream, 'receivedEncodedLength', {
+      get () { return payload.receivedEncodedLength }
+    })
+    payload.pipe(stream)
+    return stream
   })
 }
 
@@ -326,4 +340,35 @@ test('preParsing stream is not released when a later preParsing hook hijacks the
   const response = await rawRequest(app.server.address().port, [head, gzBody])
   t.assert.strictEqual(statusOf(response), 200, 'should answer 200')
   t.assert.match(response, /hijacked: hello world/, 'the hijacking hook must still read the decoded body')
+})
+
+test('every stream of a chain of preParsing hooks is released', async t => {
+  const app = Fastify({ bodyLimit: 1024 })
+  await addGunzipHook(app)
+  // A second hook wraps the gunzip stream. Releasing only this last stream
+  // would leave the gunzip stream fed by the request with no error listener.
+  addPassThroughHook(app)
+  app.post('/', async (request) => ({ body: request.body }))
+  app.get('/ok', async () => ({ ok: true }))
+  t.after(() => app.close())
+  const raw = 'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/xml\r\n' +
+    'Content-Encoding: gzip\r\nContent-Length: 200\r\n\r\n' + 'A'.repeat(200)
+  const { status, stillAlive } = await attack(t, app, raw)
+  t.assert.strictEqual(status, 415, 'should answer 415')
+  t.assert.strictEqual(stillAlive, true, 'the process must not crash')
+})
+
+test('a chain of preParsing hooks within the body limit is still read', async t => {
+  const app = Fastify({ bodyLimit: 1024 })
+  await addGunzipHook(app)
+  addPassThroughHook(app)
+  app.post('/', async (request) => ({ body: request.body }))
+  t.after(() => app.close())
+  await app.listen({ port: 0, host: '127.0.0.1' })
+  const gzBody = zlib.gzipSync(JSON.stringify({ b: 'x'.repeat(10) }))
+  const head = 'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\n' +
+    `Content-Encoding: gzip\r\nContent-Length: ${gzBody.length}\r\n\r\n`
+  const response = await rawRequest(app.server.address().port, [head, gzBody])
+  t.assert.strictEqual(statusOf(response), 200, 'should answer 200')
+  t.assert.match(response, /"body":\{"b":"x{10}"\}/, 'the decoded body must be read through the whole chain')
 })

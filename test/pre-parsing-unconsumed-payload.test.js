@@ -243,3 +243,87 @@ test('a preParsing stream within the body limit is still read', async t => {
   t.assert.match(response, /"body":\{"b":"x{10}"\}/, 'the decoded body must be read from the hook stream')
   await app.close()
 })
+
+test('preParsing stream is released when a later preParsing hook sends the reply', async t => {
+  const app = Fastify({ bodyLimit: 1024 })
+  await addGunzipHook(app)
+  // Reply only once so the liveness check (follow-up GET /ok) succeeds.
+  let repliedOnce = false
+  app.addHook('preParsing', async (request, reply) => {
+    if (repliedOnce) return
+    repliedOnce = true
+    return reply.code(401).send({ error: 'unauthorized' })
+  })
+  app.post('/', async (request) => ({ body: request.body }))
+  app.get('/ok', async () => ({ ok: true }))
+  t.after(() => app.close())
+  const raw = 'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\n' +
+    'Content-Encoding: gzip\r\nContent-Length: 200\r\n\r\n' + 'A'.repeat(200)
+  const { status, stillAlive } = await attack(t, app, raw)
+  t.assert.strictEqual(status, 401, 'should answer 401')
+  t.assert.strictEqual(stillAlive, true, 'the process must not crash')
+})
+
+test('preParsing stream is released when a later callback-style preParsing hook sends the reply', async t => {
+  const app = Fastify({ bodyLimit: 1024 })
+  await addGunzipHook(app)
+  let repliedOnce = false
+  app.addHook('preParsing', (request, reply, payload, done) => {
+    if (repliedOnce) return done(null, payload)
+    repliedOnce = true
+    reply.code(401).send({ error: 'unauthorized' })
+    done(null, payload)
+  })
+  app.post('/', async (request) => ({ body: request.body }))
+  app.get('/ok', async () => ({ ok: true }))
+  t.after(() => app.close())
+  const raw = 'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/json\r\n' +
+    'Content-Encoding: gzip\r\nContent-Length: 200\r\n\r\n' + 'A'.repeat(200)
+  const { status, stillAlive } = await attack(t, app, raw)
+  t.assert.strictEqual(status, 401, 'should answer 401')
+  t.assert.strictEqual(stillAlive, true, 'the process must not crash')
+})
+
+test('preParsing stream is released when a custom content-type parser fails without reading it', async t => {
+  const app = Fastify({ bodyLimit: 1024 })
+  await addGunzipHook(app)
+  app.addContentTypeParser('application/x-custom', (request, payload, done) => {
+    const err = new Error('rejected by the parser')
+    err.statusCode = 400
+    done(err)
+  })
+  app.post('/', async (request) => ({ body: request.body }))
+  app.get('/ok', async () => ({ ok: true }))
+  t.after(() => app.close())
+  const raw = 'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: application/x-custom\r\n' +
+    'Content-Encoding: gzip\r\nContent-Length: 200\r\n\r\n' + 'A'.repeat(200)
+  const { status, stillAlive } = await attack(t, app, raw)
+  t.assert.strictEqual(status, 400, 'should answer 400')
+  t.assert.strictEqual(stillAlive, true, 'the process must not crash')
+})
+
+test('preParsing stream is not released when a later preParsing hook hijacks the reply', async t => {
+  const app = Fastify({ bodyLimit: 1024 })
+  await addGunzipHook(app)
+  // The hook takes over the response and keeps reading the decompressed body:
+  // the stream belongs to the application from now on and must stay usable.
+  app.addHook('preParsing', async (request, reply, payload) => {
+    reply.hijack()
+    const chunks = []
+    payload.on('data', chunk => chunks.push(chunk))
+    payload.on('end', () => {
+      reply.raw.writeHead(200, { 'content-type': 'text/plain', connection: 'close' })
+      reply.raw.end(`hijacked: ${Buffer.concat(chunks).toString()}`)
+    })
+    return payload
+  })
+  app.post('/', async (request) => ({ body: request.body }))
+  t.after(() => app.close())
+  await app.listen({ port: 0, host: '127.0.0.1' })
+  const gzBody = zlib.gzipSync('hello world')
+  const head = 'POST / HTTP/1.1\r\nHost: x\r\nConnection: close\r\nContent-Type: text/plain\r\n' +
+    `Content-Encoding: gzip\r\nContent-Length: ${gzBody.length}\r\n\r\n`
+  const response = await rawRequest(app.server.address().port, [head, gzBody])
+  t.assert.strictEqual(statusOf(response), 200, 'should answer 200')
+  t.assert.match(response, /hijacked: hello world/, 'the hijacking hook must still read the decoded body')
+})

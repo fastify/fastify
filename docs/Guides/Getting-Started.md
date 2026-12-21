@@ -519,8 +519,12 @@ fastify.get('/', opts, async (request, reply) => {
 ```
 A response schema can help prevent accidental disclosure by specifying which
 fields Fastify serializes. It can also improve serialization speed, depending on
-the response shape, serializer, and Node.js version. For performance-sensitive
-routes, benchmark representative payloads on the Node.js version you deploy.
+the response shape, serializer configuration, and Node.js version. For
+performance-sensitive routes, benchmark representative payloads on the Node.js
+version you deploy. You can also benchmark
+`serializerOpts: { objectMechanism: 'native' }` to see whether it improves throughput while retaining schema field
+filtering. See the [serializer options](../Reference/Server.md#serializeropts)
+for details.
 Read [Validation and Serialization](../Reference/Validation-and-Serialization.md)
 to learn more.
 

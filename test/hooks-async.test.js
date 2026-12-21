@@ -2,6 +2,7 @@
 
 const { Readable } = require('node:stream')
 const { test, describe } = require('node:test')
+const split = require('split2')
 const Fastify = require('../fastify')
 const fs = require('node:fs')
 const { sleep, waitForCb } = require('./helper')
@@ -625,6 +626,61 @@ test('async handler rejection is ignored while an async onError hook is still ru
     error: 'Internal Server Error',
     message: 'kaboom'
   })
+})
+
+test('sync handler errors are ignored while an async onError hook is still running', async t => {
+  for (const [name, handler] of [
+    ['throw', (req, reply) => { reply.send(new Error('kaboom')); throw new Error('second boom') }],
+    ['send again', (req, reply) => { reply.send(new Error('kaboom')); reply.send('own result') }]
+  ]) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      fastify.addHook('onError', async () => {
+        await new Promise(resolve => setImmediate(resolve))
+      })
+      fastify.get('/', handler)
+
+      const response = await fastify.inject('/')
+      t.assert.strictEqual(response.statusCode, 500)
+      t.assert.deepStrictEqual(response.json(), {
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'kaboom'
+      })
+    })
+  }
+})
+
+test('handler errors ignored while an async onError hook is still running are logged', async t => {
+  for (const [name, handler, message] of [
+    ['sync throw', (req, reply) => { reply.send(new Error('kaboom')); throw new Error('second boom') }, 'second boom'],
+    ['sync send again', (req, reply) => { reply.send(new Error('kaboom')); reply.send('own result') }, 'You cannot use `send` inside the `onError` hook'],
+    ['async throw', async (req, reply) => { reply.send(new Error('kaboom')); throw new Error('second boom') }, 'second boom']
+  ]) {
+    await t.test(name, async t => {
+      const lines = []
+      const stream = split(JSON.parse)
+      stream.on('data', line => lines.push(line))
+      const fastify = Fastify({ logger: { level: 'error', stream } })
+      t.after(() => fastify.close())
+
+      fastify.addHook('onError', async () => {
+        await new Promise(resolve => setImmediate(resolve))
+      })
+      fastify.get('/', handler)
+
+      const response = await fastify.inject('/')
+      t.assert.strictEqual(response.statusCode, 500)
+      t.assert.strictEqual(response.json().message, 'kaboom')
+
+      const ignored = lines.filter(line => line.msg === 'Promise errored, but reply.sent = true was set')
+      t.assert.strictEqual(ignored.length, 1)
+      t.assert.strictEqual(ignored[0].level, 50)
+      t.assert.strictEqual(ignored[0].err.message, message)
+    })
+  }
 })
 
 test('preValidation hooks should handle throwing null', (t, testDone) => {

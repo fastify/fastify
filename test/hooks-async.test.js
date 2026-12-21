@@ -675,10 +675,11 @@ test('handler errors ignored while an async onError hook is still running are lo
       t.assert.strictEqual(response.statusCode, 500)
       t.assert.strictEqual(response.json().message, 'kaboom')
 
-      const ignored = lines.filter(line => line.msg === 'Promise errored, but reply.sent = true was set')
+      const ignored = lines.filter(line => line.msg === 'Handler errored while the onError hooks of an earlier error were running; the error was ignored')
       t.assert.strictEqual(ignored.length, 1)
       t.assert.strictEqual(ignored[0].level, 50)
       t.assert.strictEqual(ignored[0].err.message, message)
+      t.assert.strictEqual(lines.some(line => line.msg === 'Promise errored, but reply.sent = true was set'), false)
     })
   }
 })

@@ -483,7 +483,8 @@ rather than routine request traffic.
 | `trailerError` | `(error, request, reply, metadata)` | Logs at `debug` level an error returned by a trailer function. The trailer name is available as `metadata.trailerName`. Always emitted. |
 | `notFoundInNotFoundHandler` | `(request, reply, metadata)` | Logs at `warn` level when `reply.callNotFound()` is called inside a 404 handler. Always emitted. |
 | `fourOhFourFallback` | `(request, reply, metadata)` | Logs two `warn` lines when the 404 router fallback is reached (a likely Fastify bug): a bug report request and `metadata.router.prettyPrint()`. Always emitted. |
-| `promiseRejectedAfterSent` | `(error, request, reply, metadata)` | Logs at `error` level when an async handler rejects after the reply was sent, or when a handler throws or rejects while the `onError` hooks of an error it already sent are running. Always emitted. |
+| `promiseRejectedAfterSent` | `(error, request, reply, metadata)` | Logs at `error` level when an async handler rejects after the reply was sent. Always emitted. |
+| `handlerErrorDuringOnError` | `(error, request, reply, metadata)` | Logs at `error` level when a handler throws or rejects while the `onError` hooks of an error it already sent are running. The earlier error produces the response and this one is ignored. Always emitted. |
 | `headStreamError` | `(error, request, reply, metadata)` | Logs at `error` level a stream error in an automatically created `HEAD` route. Always emitted. |
 | `onListenHookError` | `(logger, server, error)` | Logs at `error` level an error thrown by an `onListen` hook. `server` is the instance that registered the hook. |
 | `clientError` | `(logger, server, error, label)` | Logs at `trace` level a client error handled by the default `clientErrorHandler`. `label` is `timeout`, `header_overflow` or `error`. Not called when a custom `clientErrorHandler` is set. |

@@ -486,6 +486,7 @@ test('LogController default output is unchanged for previously direct log lines'
     ['trailerError', [err, request], 'debug', [err], { trailerName: 'etag' }],
     ['notFoundInNotFoundHandler', [request], 'warn', ['Trying to send a NotFound error inside a 404 handler. Sending basic 404 response.']],
     ['promiseRejectedAfterSent', [err, request], 'error', [{ err }, 'Promise errored, but reply.sent = true was set']],
+    ['handlerErrorDuringOnError', [err, request], 'error', [{ err }, 'Handler errored while the onError hooks of an earlier error were running; the error was ignored']],
     ['headStreamError', [err, request], 'error', [{ err }, 'Error on Stream found for HEAD route']]
   ]
 

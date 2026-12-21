@@ -345,8 +345,9 @@ test('preParsing stream is not released when a later preParsing hook hijacks the
 test('every stream of a chain of preParsing hooks is released', async t => {
   const app = Fastify({ bodyLimit: 1024 })
   await addGunzipHook(app)
-  // A second hook wraps the gunzip stream. Releasing only this last stream
+  // Two more hooks wrap the gunzip stream. Releasing only the last stream
   // would leave the gunzip stream fed by the request with no error listener.
+  addPassThroughHook(app)
   addPassThroughHook(app)
   app.post('/', async (request) => ({ body: request.body }))
   app.get('/ok', async () => ({ ok: true }))

@@ -282,6 +282,32 @@ test('HEAD route does not forward hop-by-hop headers of a web Response', async t
   t.assert.notStrictEqual(headRes.headers.connection, 'close')
 })
 
+test('HEAD route drops the content-length of an encoded web Response like GET', async t => {
+  t.plan(4)
+
+  const fastify = Fastify()
+
+  fastify.get('/', () => new Response('hello world', {
+    headers: { 'content-encoding': 'gzip', 'content-length': '41' }
+  }))
+
+  fastify.get('/identity', () => new Response('hello world', {
+    headers: { 'content-encoding': 'identity', 'content-length': '11' }
+  }))
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(getRes.headers['content-length'], undefined)
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/' })
+  t.assert.strictEqual(headRes.headers['content-length'], undefined)
+
+  const getIdentity = await fastify.inject({ method: 'GET', url: '/identity' })
+  t.assert.strictEqual(getIdentity.headers['content-length'], '11')
+
+  const headIdentity = await fastify.inject({ method: 'HEAD', url: '/identity' })
+  t.assert.strictEqual(headIdentity.headers['content-length'], '11')
+})
+
 test('HEAD route should be exposed by default', async t => {
   t.plan(5)
 

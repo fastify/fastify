@@ -251,6 +251,46 @@ test('Skip validation if no content type schemas', (t, testDone) => {
   })
 })
 
+test('Reject a content type explicitly with a `false` schema', async t => {
+  t.plan(5)
+
+  const fastify = Fastify()
+  fastify.post('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': {
+            schema: schemaArtist
+          },
+          'text/plain': {
+            schema: false
+          }
+        }
+      }
+    }
+  }, async function (req, reply) {
+    return reply.send(req.body)
+  })
+
+  const rejected = await fastify.inject({
+    url: '/',
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain' },
+    body: 'AAAAAAAA'
+  })
+  t.assert.strictEqual(rejected.statusCode, 400)
+  t.assert.strictEqual(rejected.json().code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(rejected.json().message, 'body boolean schema is false')
+
+  const accepted = await fastify.inject({
+    url: '/',
+    method: 'POST',
+    body: { name: 'michelangelo', work: 'sculptor, painter, architect and poet' }
+  })
+  t.assert.strictEqual(accepted.statusCode, 200)
+  t.assert.deepStrictEqual(accepted.json(), { name: 'michelangelo', work: 'sculptor, painter, architect and poet' })
+})
+
 test('External AJV instance', (t, testDone) => {
   t.plan(5)
 
@@ -1031,9 +1071,11 @@ test('Custom AJV settings - pt1', (t, testDone) => {
 test('Custom AJV settings - pt2', (t, testDone) => {
   t.plan(2)
   const fastify = Fastify({
-    ajv: {
-      customOptions: {
-        coerceTypes: false
+    schemaController: {
+      validatorOptions: {
+        customOptions: {
+          coerceTypes: false
+        }
       }
     }
   })
@@ -2072,7 +2114,7 @@ test('header schema detects a $ref inside propertyNames nested in an array', asy
 
 test('header schema normalization traverses dependent schema keywords', async t => {
   const fastify = Fastify({
-    ajv: { customOptions: { strictSchema: false } }
+    schemaController: { validatorOptions: { customOptions: { strictSchema: false } } }
   })
 
   fastify.get('/', {
@@ -2179,7 +2221,7 @@ test('header schema propertyNames: not-enum deny-list is lowercased', async t =>
 
 test('header schema propertyNames: non-string enum items are left untouched', async t => {
   const fastify = Fastify({
-    ajv: { customOptions: { strictSchema: false } }
+    schemaController: { validatorOptions: { customOptions: { strictSchema: false } } }
   })
 
   fastify.get('/', {

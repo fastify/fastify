@@ -129,12 +129,14 @@ expect(fastify({ handlerTimeout: 5000 })).type.toBeAssignableTo<FastifyInstance>
 expect(fastify({ maxParamLength: 100 })).type.toBeAssignableTo<FastifyInstance>()
 expect(fastify({ onProtoPoisoning: 'error' })).type.toBeAssignableTo<FastifyInstance>()
 expect(fastify({ onConstructorPoisoning: 'error' })).type.toBeAssignableTo<FastifyInstance>()
-expect(fastify({ serializerOpts: { rounding: 'ceil' } })).type.toBeAssignableTo<FastifyInstance>()
+expect(fastify({ schemaController: { serializerOptions: { rounding: 'ceil' } } })).type.toBeAssignableTo<FastifyInstance>()
 expect(
-  fastify({ serializerOpts: { ajv: { missingRefs: 'ignore' } } })
+  fastify({ schemaController: { serializerOptions: { ajv: { missingRefs: 'ignore' } } } })
 ).type.toBeAssignableTo<FastifyInstance>()
-expect(fastify({ serializerOpts: { schema: {} } })).type.toBeAssignableTo<FastifyInstance>()
-expect(fastify({ serializerOpts: { otherProp: {} } })).type.toBeAssignableTo<FastifyInstance>()
+expect(fastify({ schemaController: { serializerOptions: { schema: {} } } })).type.toBeAssignableTo<FastifyInstance>()
+expect(fastify({ schemaController: { serializerOptions: { otherProp: {} } } })).type.toBeAssignableTo<FastifyInstance>()
+// @ts-expect-error  No overload matches this call.
+fastify({ serializerOpts: { rounding: 'ceil' } })
 expect(fastify({ logger: true })).type.toBeAssignableTo<
   FastifyInstance<http.Server, http.IncomingMessage, http.ServerResponse, FastifyBaseLogger>
 >()
@@ -246,37 +248,47 @@ expect(fastify({
 })).type.toBeAssignableTo<FastifyInstance>()
 expect(fastify({ return503OnClosing: true })).type.toBeAssignableTo<FastifyInstance>()
 expect(fastify({
-  ajv: {
-    customOptions: {
-      removeAdditional: 'all'
-    },
-    plugins: [(ajv: Ajv): Ajv => ajv]
-  }
-})).type.toBeAssignableTo<FastifyInstance>()
-expect(fastify({
-  ajv: {
-    plugins: [[(ajv: Ajv): Ajv => ajv, ['keyword1', 'keyword2']]]
-  }
-})).type.toBeAssignableTo<FastifyInstance>()
-fastify({
-  ajv: {
-    customOptions: {
-      removeAdditional: 'all'
-    },
-    plugins: [
-      // @ts-expect-error  Type 'void' is not assignable to type 'Ajv'.
-      () => { }
-    ]
-  }
-})
-expect(fastify({
-  ajv: {
-    onCreate: (ajvInstance) => {
-      expect(ajvInstance).type.toBe<Ajv>()
-      return ajvInstance
+  schemaController: {
+    validatorOptions: {
+      customOptions: {
+        removeAdditional: 'all'
+      },
+      plugins: [(ajv: Ajv): Ajv => ajv]
     }
   }
 })).type.toBeAssignableTo<FastifyInstance>()
+expect(fastify({
+  schemaController: {
+    validatorOptions: {
+      plugins: [[(ajv: Ajv): Ajv => ajv, ['keyword1', 'keyword2']]]
+    }
+  }
+})).type.toBeAssignableTo<FastifyInstance>()
+fastify({
+  schemaController: {
+    validatorOptions: {
+      customOptions: {
+        removeAdditional: 'all'
+      },
+      plugins: [
+        // @ts-expect-error  Type 'void' is not assignable to type 'Ajv'.
+        () => { }
+      ]
+    }
+  }
+})
+expect(fastify({
+  schemaController: {
+    validatorOptions: {
+      onCreate: (ajvInstance) => {
+        expect(ajvInstance).type.toBe<Ajv>()
+        return ajvInstance
+      }
+    }
+  }
+})).type.toBeAssignableTo<FastifyInstance>()
+// @ts-expect-error  No overload matches this call.
+fastify({ ajv: { customOptions: { removeAdditional: 'all' } } })
 expect(fastify({ frameworkErrors: () => { } })).type.toBeAssignableTo<FastifyInstance>()
 expect(fastify({
   rewriteUrl: function (req) {

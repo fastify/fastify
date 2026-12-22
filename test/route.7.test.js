@@ -210,6 +210,78 @@ test('HEAD route should handle web Response body.cancel() error via logControlle
   })
 })
 
+test('HEAD route keeps GET error when web Response body is already consumed', async t => {
+  t.plan(4)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-consumed', async (req, reply) => {
+    const response = new Response('hello world')
+    await response.text()
+    return response
+  })
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/web-response-consumed' })
+  t.assert.strictEqual(getRes.statusCode, 500)
+  t.assert.strictEqual(getRes.json().code, 'FST_ERR_REP_RESPONSE_BODY_CONSUMED')
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/web-response-consumed' })
+  t.assert.strictEqual(headRes.statusCode, 500)
+  t.assert.strictEqual(headRes.body, '')
+})
+
+test('HEAD route mirrors a web Response without a body', async t => {
+  t.plan(6)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-no-content', (req, reply) => {
+    return new Response(null, { status: 204, headers: { 'x-demo': 'yes' } })
+  })
+
+  fastify.get('/web-response-redirect', (req, reply) => {
+    return Response.redirect('http://example.com/elsewhere', 302)
+  })
+
+  const noContent = await fastify.inject({ method: 'HEAD', url: '/web-response-no-content' })
+  t.assert.strictEqual(noContent.statusCode, 204)
+  t.assert.strictEqual(noContent.headers['x-demo'], 'yes')
+  t.assert.strictEqual(noContent.headers['content-length'], undefined)
+
+  const redirect = await fastify.inject({ method: 'HEAD', url: '/web-response-redirect' })
+  t.assert.strictEqual(redirect.statusCode, 302)
+  t.assert.strictEqual(redirect.headers.location, 'http://example.com/elsewhere')
+  t.assert.strictEqual(redirect.body, '')
+})
+
+test('HEAD route does not forward hop-by-hop headers of a web Response', async t => {
+  t.plan(7)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-hop-by-hop', (req, reply) => {
+    return new Response('hello world', {
+      headers: {
+        'transfer-encoding': 'chunked',
+        connection: 'close',
+        'keep-alive': 'timeout=5',
+        'x-demo': 'yes'
+      }
+    })
+  })
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/web-response-hop-by-hop' })
+  t.assert.strictEqual(getRes.statusCode, 200)
+  t.assert.strictEqual(getRes.headers['keep-alive'], undefined)
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/web-response-hop-by-hop' })
+  t.assert.strictEqual(headRes.statusCode, 200)
+  t.assert.strictEqual(headRes.headers['x-demo'], 'yes')
+  t.assert.strictEqual(headRes.headers['transfer-encoding'], undefined)
+  t.assert.strictEqual(headRes.headers['keep-alive'], undefined)
+  t.assert.notStrictEqual(headRes.headers.connection, 'close')
+})
+
 test('HEAD route should be exposed by default', async t => {
   t.plan(5)
 
@@ -424,6 +496,81 @@ test('HEAD routes properly auto created for GET routes when prefixTrailingSlash:
   t.assert.strictEqual(doublePrefixReply.statusCode, 404)
   t.assert.strictEqual(trailingSlashReply.statusCode, 200)
   t.assert.strictEqual(noneTrailingReply.statusCode, 200)
+})
+
+test('HEAD routes declared explicitly follow prefixTrailingSlash: \'both\'', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+
+  fastify.register(function routes (f, opts, next) {
+    f.route({
+      method: 'HEAD',
+      url: '/',
+      prefixTrailingSlash: 'both',
+      handler: (req, reply) => {
+        reply.send()
+      }
+    })
+
+    next()
+  }, { prefix: '/prefix' })
+
+  const noneTrailingReply = await fastify.inject({ url: '/prefix', method: 'HEAD' })
+  const trailingSlashReply = await fastify.inject({ url: '/prefix/', method: 'HEAD' })
+
+  t.assert.strictEqual(noneTrailingReply.statusCode, 200)
+  t.assert.strictEqual(trailingSlashReply.statusCode, 200)
+})
+
+test('HEAD routes declared explicitly follow prefixTrailingSlash: \'no-slash\'', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+
+  fastify.register(function routes (f, opts, next) {
+    f.route({
+      method: 'HEAD',
+      url: '/',
+      prefixTrailingSlash: 'no-slash',
+      handler: (req, reply) => {
+        reply.send()
+      }
+    })
+
+    next()
+  }, { prefix: '/prefix' })
+
+  const noneTrailingReply = await fastify.inject({ url: '/prefix', method: 'HEAD' })
+  const trailingSlashReply = await fastify.inject({ url: '/prefix/', method: 'HEAD' })
+
+  t.assert.strictEqual(noneTrailingReply.statusCode, 200)
+  t.assert.strictEqual(trailingSlashReply.statusCode, 404)
+})
+
+test('HEAD routes declared explicitly follow prefixTrailingSlash: \'slash\'', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+
+  fastify.register(function routes (f, opts, next) {
+    f.route({
+      method: 'HEAD',
+      url: '/',
+      prefixTrailingSlash: 'slash',
+      handler: (req, reply) => {
+        reply.send()
+      }
+    })
+
+    next()
+  }, { prefix: '/prefix' })
+
+  const noneTrailingReply = await fastify.inject({ url: '/prefix', method: 'HEAD' })
+  const trailingSlashReply = await fastify.inject({ url: '/prefix/', method: 'HEAD' })
+
+  t.assert.strictEqual(noneTrailingReply.statusCode, 404)
+  t.assert.strictEqual(trailingSlashReply.statusCode, 200)
 })
 
 test('GET route with body schema should throw', t => {

@@ -85,6 +85,19 @@ framing mismatches, HTTP/2 errors, or process crashes caused by such forwarded
 headers are application concerns, not framework vulnerabilities. Issues where
 a client request alone, without such headers set by the application, makes
 Fastify emit an invalid response remain in scope
+- **Invalid header values set by the application**: Node.js rejects a header
+value that contains characters it does not allow, such as CR, LF, or
+characters outside Latin-1, with `ERR_INVALID_CHAR`. Header values that
+application code sets, through `reply.header()`, `reply.headers()`,
+`reply.redirect()`, `reply.trailer()`, or the `headers` of an error it sends,
+are trusted. Encoding a value derived from the request (for example with
+`encodeURI`, `encodeurl`, or `content-disposition`) is the application's
+responsibility (see [Reply](./docs/Reference/Reply.md#header)). Errors or
+process crashes caused by such values are application concerns on every code
+path, including a reply that completes after an asynchronous hook or handler.
+Fastify aims to answer them with a 500 on every path and fixes a gap there as
+a regular bug. Issues where a client request alone, without a header value set
+by the application, makes Fastify write an invalid header remain in scope
 - **`insecureHTTPParser: true` deployments**: Reports that rely on enabling
 Node.js `insecureHTTPParser` are out of scope; Fastify assumes this flag is
 `false`

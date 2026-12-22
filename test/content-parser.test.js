@@ -70,13 +70,15 @@ test('getParser', async t => {
   })
 
   await t.test('should return matching parser with caching /1', t => {
-    t.plan(7)
+    t.plan(9)
 
     const fastify = Fastify()
 
     fastify.addContentTypeParser('text/html', first)
 
     t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 0)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].getParser('text/html').fn, first)
+    t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 1)
     t.assert.strictEqual(fastify[keys.kContentTypeParser].getParser('text/html').fn, first)
     t.assert.strictEqual(fastify[keys.kContentTypeParser].cache.size, 1)
     t.assert.strictEqual(fastify[keys.kContentTypeParser].getParser('text/html ').fn, first)
@@ -865,4 +867,81 @@ test('a synchronous throw in a custom parser is handled like a route error, not 
     const res = await fastify.inject({ method: 'POST', url: '/', headers: { 'content-type': 'application/json' }, payload: '{}' })
     t.assert.strictEqual(res.statusCode, 413)
   })
+})
+
+test('a quoted-pair in a content-type parameter does not change the selected parser', async t => {
+  const contentType = 'application/json; a="x\\"y"'
+
+  for (const catchAll of [false, true]) {
+    const fastify = Fastify()
+    t.after(() => fastify.close())
+
+    if (catchAll) {
+      fastify.addContentTypeParser('*', { parseAs: 'string' }, (request, body, done) => {
+        done(null, { parsedBy: 'catch-all' })
+      })
+    }
+
+    fastify.post('/', async (request) => ({
+      mediaType: request.mediaType,
+      body: request.body
+    }))
+
+    fastify.post('/content', {
+      schema: {
+        body: {
+          content: {
+            'application/json': { schema: { type: 'object' } }
+          }
+        }
+      }
+    }, async (request) => ({
+      mediaType: request.mediaType,
+      body: request.body
+    }))
+
+    for (const url of ['/', '/content']) {
+      const res = await fastify.inject({
+        method: 'POST',
+        url,
+        headers: { 'content-type': contentType },
+        payload: '{"hello":"world"}'
+      })
+
+      t.assert.strictEqual(res.statusCode, 200)
+      t.assert.deepStrictEqual(res.json(), {
+        mediaType: 'application/json',
+        body: { hello: 'world' }
+      })
+    }
+  }
+})
+
+test('a RegExp parser is tested against a content-type that parses back to the same parameters', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  let tested
+  const matcher = /^application\/vnd\.custom/
+  matcher.test = function (value) {
+    tested = value
+    return RegExp.prototype.test.call(this, value)
+  }
+
+  fastify.addContentTypeParser(matcher, { parseAs: 'string' }, (request, body, done) => {
+    done(null, body)
+  })
+
+  fastify.post('/', async (request) => request.body)
+
+  const res = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'application/vnd.custom; a="\\"; charset=\\"utf-16"' },
+    payload: 'hello'
+  })
+
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.strictEqual(res.payload, 'hello')
+  t.assert.strictEqual(tested, 'application/vnd.custom; a="\\"; charset=\\"utf-16"')
 })

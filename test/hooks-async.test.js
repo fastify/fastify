@@ -1073,6 +1073,13 @@ test('Register an hook (preParsing) as route option should fail if mixing async 
   }
 })
 
+test('Register an async onRequestAbort hook without arguments', (t) => {
+  const fastify = Fastify()
+
+  t.assert.doesNotThrow(() => fastify.addHook('onRequestAbort', async () => {}))
+  t.assert.doesNotThrow(() => fastify.get('/', { onRequestAbort: [async () => {}] }, async () => ({ hello: 'world' })))
+})
+
 test('Register an hook (onRequestAbort) as route option should fail if mixing async and callback style', (t) => {
   const fastify = Fastify()
 

@@ -75,6 +75,7 @@ const {
   FST_ERR_MAX_PARAM_LENGTH,
   FST_ERR_OPTIONS_NOT_OBJ,
   FST_ERR_QSP_NOT_FN,
+  FST_ERR_OPTION_NOT_FN,
   FST_ERR_SCHEMA_CONTROLLER_BUCKET_OPT_NOT_FN,
   FST_ERR_AJV_OPT_REMOVED,
   FST_ERR_SERIALIZER_OPTS_REMOVED,
@@ -840,6 +841,9 @@ function fastify (serverOptions) {
 
   function setChildLoggerFactory (factory) {
     throwIfAlreadyStarted('Cannot call "setChildLoggerFactory"!')
+    if (typeof factory !== 'function') {
+      throw new FST_ERR_OPTION_NOT_FN('childLoggerFactory', typeof factory)
+    }
 
     this[kChildLoggerFactory] = factory
     return this
@@ -924,6 +928,14 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
       typeof options.routerOptions.querystringParser !== 'function'
   ) {
     throw new FST_ERR_QSP_NOT_FN(typeof options.routerOptions.querystringParser)
+  }
+
+  if (options.rewriteUrl && typeof options.rewriteUrl !== 'function') {
+    throw new FST_ERR_OPTION_NOT_FN('rewriteUrl', typeof options.rewriteUrl)
+  }
+
+  if (options.childLoggerFactory && typeof options.childLoggerFactory !== 'function') {
+    throw new FST_ERR_OPTION_NOT_FN('childLoggerFactory', typeof options.childLoggerFactory)
   }
 
   if (options.ajv !== undefined) {

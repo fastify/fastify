@@ -102,3 +102,73 @@ test('a stream sent through a hijacked reply is left to the application', async 
   t.assert.strictEqual(stream.destroyed, false, 'a hijacked reply must not release the stream')
   stream.destroy()
 })
+
+test('a stream returned after reply.send() is released when an async onSend hook delays the first reply', async (t) => {
+  t.plan(3)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    // Finish the response to reply.send('first') before the stream's chain.
+    await wait(payload === 'first' ? 20 : 60)
+    return payload
+  })
+
+  let stream
+  fastify.get('/', async (request, reply) => {
+    reply.send('first')
+    stream = fs.createReadStream(__filename)
+    return stream
+  })
+  fastify.get('/ok', async () => 'ok')
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.payload, 'first')
+  await wait(100)
+  t.assert.strictEqual(stream.destroyed, true, 'the stream that is not sent must be released')
+
+  const ok = await fastify.inject({ method: 'GET', url: '/ok' })
+  t.assert.strictEqual(ok.statusCode, 200)
+})
+
+test('a failing stream returned after reply.send() does not crash when an async onSend hook delays the first reply', async (t) => {
+  t.plan(2)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    await wait(30)
+    return payload
+  })
+
+  fastify.get('/', async (request, reply) => {
+    reply.send('first')
+    return fs.createReadStream('/this-file-does-not-exist')
+  })
+  fastify.get('/ok', async () => 'ok')
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.payload, 'first')
+  await wait(100)
+
+  const ok = await fastify.inject({ method: 'GET', url: '/ok' })
+  t.assert.strictEqual(ok.statusCode, 200)
+})
+
+test('an async handler returning reply.raw.end() does not destroy the response', async (t) => {
+  t.plan(2)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const body = Buffer.alloc(1024 * 1024, 'a')
+  fastify.get('/', async (request, reply) => reply.raw.end(body))
+
+  const server = await fastify.listen({ port: 0, host: '127.0.0.1' })
+  const res = await fetch(server)
+  const received = Buffer.from(await res.arrayBuffer())
+  t.assert.strictEqual(res.status, 200)
+  t.assert.strictEqual(received.length, body.length)
+})

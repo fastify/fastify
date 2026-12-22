@@ -427,6 +427,43 @@ test('WebStream failure after headers sent runs onResponse without onRequestAbor
   t.assert.deepStrictEqual(calls, ['onResponse'])
 })
 
+test('Node stream client abort runs onRequestAbort', async (t) => {
+  const fastify = Fastify()
+  const calls = []
+
+  fastify.addHook('onResponse', async () => {
+    calls.push('onResponse')
+  })
+  fastify.addHook('onRequestAbort', (request, done) => {
+    calls.push('onRequestAbort')
+    done()
+  })
+  fastify.get('/', function (request, reply) {
+    const stream = new Readable({
+      read () {
+        this.push('hello')
+        setTimeout(() => this.push('world'), 100)
+      }
+    })
+    reply.send(stream)
+  })
+
+  const address = await fastify.listen({ port: 0, host: '127.0.0.1' })
+  t.after(() => fastify.close())
+
+  await new Promise((resolve) => {
+    http.get(address, (res) => {
+      res.once('data', () => {
+        res.destroy()
+        resolve()
+      })
+    })
+  })
+  await sleep(50)
+
+  t.assert.deepStrictEqual(calls, ['onRequestAbort'])
+})
+
 test('WebStream should cancel reader when response is destroyed', (t, done) => {
   t.plan(2)
 

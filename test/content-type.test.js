@@ -201,7 +201,7 @@ describe('ContentType class', () => {
       ['application/custom;; role=trusted;;', 'application/custom; role="trusted"'],
       ['application/custom; ; ;', 'application/custom'],
       ['application/custom;\trole=trusted\t; a=b', 'application/custom; role="trusted"; a="b"'],
-      ['application/custom; role="a\\"b;c"; a=b', 'application/custom; role="a"b;c"; a="b"']
+      ['application/custom; role="a\\"b;c"; a=b', 'application/custom; role="a\\"b;c"; a="b"']
     ]
     for (const [value, expected] of valid) {
       const found = new ContentType(value)
@@ -239,6 +239,27 @@ describe('ContentType class', () => {
     t.assert.equal(found.isValid, true)
     t.assert.equal(found.parameters.get('name'), 'he said "hi"')
   })
+
+  test('toString() escapes quoted-pairs so that the result parses back', (t) => {
+    const values = [
+      ['application/json; a="x\\"y"', 'x"y', 'application/json; a="x\\"y"'],
+      ['application/json; a="x\\\\y"', 'x\\y', 'application/json; a="x\\\\y"'],
+      ['application/json; a="\\"; charset=\\"utf-16"', '"; charset="utf-16', 'application/json; a="\\"; charset=\\"utf-16"'],
+      // A needlessly escaped octet is normalized to its plain form.
+      ['application/json; a="\\x"', 'x', 'application/json; a="x"']
+    ]
+    for (const [value, parameter, expected] of values) {
+      const found = new ContentType(value)
+      t.assert.equal(found.isValid, true, value)
+      t.assert.equal(found.parameters.get('a'), parameter, value)
+      t.assert.equal(found.toString(), expected, value)
+
+      const reparsed = new ContentType(found.toString())
+      t.assert.equal(reparsed.isValid, true, value)
+      t.assert.equal(reparsed.mediaType, 'application/json', value)
+      t.assert.deepStrictEqual([...reparsed.parameters], [...found.parameters], value)
+    }
+  })
 })
 
 describe('ContentType class cache', () => {
@@ -252,6 +273,14 @@ describe('ContentType class cache', () => {
     const contentType1 = ContentType.from('application/json')
     const contentType2 = ContentType.from('application/json')
     t.assert.equal(contentType1, contentType2)
+  })
+
+  test('repeated mediaType reads stay independent of the serialized parameters', (t) => {
+    const header = 'Application/JSON; charset=utf-8'
+    const contentType = ContentType.from(header)
+    t.assert.strictEqual(contentType.mediaType, 'application/json')
+    t.assert.strictEqual(contentType.toString(), 'application/json; charset="utf-8"')
+    t.assert.strictEqual(ContentType.from(header).mediaType, 'application/json')
   })
 
   test('returns different instances for different content type strings', (t) => {

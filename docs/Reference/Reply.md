@@ -903,7 +903,7 @@ Example:
 
 ```js
 reply.writeEarlyHints({
-  Link: '</styles.css>; rel=preload; as=style'
+  link: '</styles.css>; rel=preload; as=style'
 });
 ```
 

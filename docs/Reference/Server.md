@@ -2016,8 +2016,11 @@ The handler is bound to the Fastify instance and is fully encapsulated, so
 different plugins can set different error handlers. *async-await* is
 supported as well.
 
-If the error `statusCode` is less than 400, Fastify will automatically
-set it to 500 before calling the error handler.
+The reply status code is not set from the error before a custom error handler
+is called: the handler sets it, for example with
+`reply.code(error.statusCode ?? 500)`. Fastify's default error handler uses the
+error `statusCode` (or `status`) when it is between 400 and 599, and 500
+otherwise. See [Errors](./Errors.md#errors-in-fastify-lifecycle-hooks-and-a-custom-error-handler).
 
 `setErrorHandler` will ***not*** catch:
 - exceptions thrown in an `onResponse` hook because the response has already been

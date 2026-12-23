@@ -151,3 +151,12 @@ test('request child loggers only receive a level when the route sets one', async
   t.assert.strictEqual((await fastify.inject('/warn')).body, 'warn')
   t.assert.deepStrictEqual(levels, ['inherited', 'warn'])
 })
+
+test('Should throw if childLoggerFactory is not a function', t => {
+  const expected = { code: 'FST_ERR_OPTION_NOT_FN', message: "childLoggerFactory option should be a function, instead got 'boolean'" }
+  t.assert.throws(() => Fastify({ childLoggerFactory: true }), expected)
+
+  t.assert.throws(() => Fastify().setChildLoggerFactory(true), expected)
+
+  t.assert.throws(() => Fastify().get('/', { childLoggerFactory: true }, () => 'ok'), expected)
+})

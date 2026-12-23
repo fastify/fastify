@@ -14,6 +14,7 @@ import fastify, {
   RawServerDefault,
   RegisterOptions,
   RouteOptions,
+  onNotFoundHandlerHookHandler,
   preCloseAsyncHookHandler,
   preCloseHookHandler
 } from '../../fastify.js'
@@ -133,6 +134,17 @@ server.addHook('onRoute', function (opts) {
     prefix: string;
     isGeneratedHeadRoute: boolean;
   }>()
+})
+
+server.addHook('onNotFoundHandler', function (opts) {
+  expect(this).type.toBe<FastifyInstance>()
+  expect(opts).type.toBe<Parameters<onNotFoundHandlerHookHandler>[0]>()
+  const handler = opts.handler
+  opts.handler = function (request, reply) {
+    expect(request).type.toBe<FastifyRequest>()
+    expect(reply).type.toBe<FastifyReply>()
+    return handler.call(this, request, reply)
+  }
 })
 
 server.addHook('onRegister', function (instance, opts) {

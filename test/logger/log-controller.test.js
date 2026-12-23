@@ -63,6 +63,63 @@ test('onRequestAbortError is called when an onRequestAbort hook fails', async (t
   await promise
 })
 
+test('onErrorHookError is called when an onError hook fails', async (t) => {
+  t.plan(6)
+  const hookError = new Error('KABOOM!')
+
+  const fastify = Fastify({
+    logController: new class extends LogController {
+      onErrorHookError (error, request, reply, metadata) {
+        t.assert.strictEqual(error, hookError)
+        t.assert.strictEqual(request.url, '/')
+        t.assert.strictEqual(reply.request, request)
+        t.assert.strictEqual(metadata, undefined)
+      }
+    }()
+  })
+  t.after(() => fastify.close())
+
+  fastify.addHook('onError', async () => { throw hookError })
+  fastify.get('/', async () => { throw new Error('handler failed') })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 500)
+  t.assert.strictEqual(res.json().message, 'handler failed')
+})
+
+test('onTimeoutHookError is called when an onTimeout hook fails', async (t) => {
+  t.plan(4)
+  const hookError = new Error('KABOOM!')
+  const { promise, resolve } = withResolvers()
+
+  const fastify = Fastify({
+    connectionTimeout: 100,
+    logController: new class extends LogController {
+      onTimeoutHookError (error, request, reply, metadata) {
+        t.assert.strictEqual(error, hookError)
+        t.assert.strictEqual(request.url, '/')
+        t.assert.strictEqual(reply.request, request)
+        t.assert.strictEqual(metadata, undefined)
+        resolve()
+      }
+    }()
+  })
+  t.after(() => fastify.close())
+
+  fastify.addHook('onTimeout', async () => { throw hookError })
+  fastify.get('/', async () => {
+    await promise
+    return 'never'
+  })
+
+  await fastify.listen({ port: 0 })
+  const socket = connect(fastify.server.address().port)
+  t.after(() => socket.destroy())
+  socket.on('error', () => {})
+  socket.write('GET / HTTP/1.1\r\nHost: fastify.test\r\n\r\n')
+  await promise
+})
+
 test('replyAlreadySent is called when the reply is sent twice', async (t) => {
   t.plan(4)
   const fastify = Fastify({
@@ -496,6 +553,14 @@ test('a custom controller can adapt every internal log line to a non-pino logger
 
     onRequestAbortError (error, request, reply) {
       reply.log.error('onRequestAborted hook failed', { err: error })
+    }
+
+    onErrorHookError (error, request, reply) {
+      reply.log.error('onError hook failed', { err: error })
+    }
+
+    onTimeoutHookError (error, request, reply) {
+      reply.log.error('onTimeout hook failed', { err: error })
     }
 
     replyAlreadySent (error, request, reply) {

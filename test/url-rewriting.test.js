@@ -120,3 +120,10 @@ test('Should rewrite url but keep originalUrl unchanged', async t => {
   t.assert.strictEqual(result.status, 200)
   t.assert.deepStrictEqual(await result.json(), { hello: 'world', hostname: 'localhost', port })
 })
+
+test('Should throw if rewriteUrl is not a function', t => {
+  t.assert.throws(() => Fastify({ rewriteUrl: true }), {
+    code: 'FST_ERR_OPTION_NOT_FN',
+    message: "rewriteUrl option should be a function, instead got 'boolean'"
+  })
+})

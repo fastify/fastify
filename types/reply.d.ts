@@ -74,7 +74,7 @@ export interface FastifyReply<
   serialize(payload: any): string | ArrayBuffer | Buffer;
   // Serialization Methods
   getSerializationFunction(
-    httpStatus: string,
+    httpStatus: string | number,
     contentType?: string
   ): ((payload: { [key: string]: unknown }) => string) | undefined;
   getSerializationFunction(
@@ -88,10 +88,10 @@ export interface FastifyReply<
   serializeInput(
     input: { [key: string]: unknown },
     schema: { [key: string]: unknown },
-    httpStatus?: string,
+    httpStatus?: string | number,
     contentType?: string
   ): string;
-  serializeInput(input: { [key: string]: unknown }, httpStatus: string, contentType?: string): unknown;
+  serializeInput(input: { [key: string]: unknown }, httpStatus: string | number, contentType?: string): unknown;
   then(fulfilled: () => void, rejected: (err: Error) => void): void;
   trailer: (
     key: string,

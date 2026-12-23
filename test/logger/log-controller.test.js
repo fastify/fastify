@@ -316,6 +316,41 @@ test('promiseRejectedAfterSent is called when an async handler rejects after rep
   await promise
 })
 
+test('handlerErrorDuringOnError is called when a handler errors while onError hooks are running', async (t) => {
+  const handlerError = new Error('second boom')
+  for (const [name, handler] of [
+    ['sync', (request, reply) => { reply.send(new Error('kaboom')); throw handlerError }],
+    ['async', async (request, reply) => { reply.send(new Error('kaboom')); throw handlerError }]
+  ]) {
+    await t.test(name, async (t) => {
+      t.plan(5)
+      const fastify = Fastify({
+        logController: new class extends LogController {
+          handlerErrorDuringOnError (error, request, reply, metadata) {
+            t.assert.strictEqual(error, handlerError)
+            t.assert.strictEqual(request.url, '/')
+            t.assert.strictEqual(reply.request, request)
+          }
+
+          promiseRejectedAfterSent () {
+            t.assert.fail('promiseRejectedAfterSent should not be called')
+          }
+        }()
+      })
+      t.after(() => fastify.close())
+
+      fastify.addHook('onError', async () => {
+        await new Promise(resolve => setImmediate(resolve))
+      })
+      fastify.get('/', handler)
+
+      const res = await fastify.inject('/')
+      t.assert.strictEqual(res.statusCode, 500)
+      t.assert.strictEqual(res.json().message, 'kaboom')
+    })
+  }
+})
+
 test('headStreamError is called when a node stream errors in a HEAD route', async (t) => {
   t.plan(4)
   const streamError = new Error('Hello!')
@@ -534,6 +569,10 @@ test('a custom controller can adapt every internal log line to a non-pino logger
       reply.log.error('Promise errored, but reply.sent = true was set', { err: error })
     }
 
+    handlerErrorDuringOnError (error, request, reply) {
+      reply.log.error('Handler errored while the onError hooks of an earlier error were running', { err: error })
+    }
+
     headStreamError (error, request, reply) {
       reply.log.error('Error on Stream found for HEAD route', { err: error })
     }
@@ -582,6 +621,14 @@ test('a custom controller can adapt every internal log line to a non-pino logger
     reply.raw.end('hello')
     return Promise.reject(new Error('after sent'))
   })
+  fastify.get('/during-on-error', {
+    onError: async () => {
+      await new Promise(resolve => setImmediate(resolve))
+    }
+  }, (request, reply) => {
+    reply.send(new Error('first boom'))
+    throw new Error('second boom')
+  })
   fastify.get('/fallback', (request, reply) => {
     reply.hijack()
     fastify[kFourOhFour].router.defaultRoute(request.raw, reply.raw)
@@ -603,6 +650,7 @@ test('a custom controller can adapt every internal log line to a non-pino logger
   await fetch(`${base}/stream`)
   await fetch(`${base}/head-stream`, { method: 'HEAD' })
   await fetch(`${base}/sent`)
+  await fetch(`${base}/during-on-error`)
   await fetch(`${base}/fallback`)
 
   const socket = connect(fastify.server.address().port)
@@ -627,6 +675,7 @@ test('a custom controller can adapt every internal log line to a non-pino logger
     'response will send, but you shouldn\'t use res.writeHead in stream mode',
     'Error on Stream found for HEAD route',
     'Promise errored, but reply.sent = true was set',
+    'Handler errored while the onError hooks of an earlier error were running',
     'the default handler for 404 did not catch this',
     'client error'
   ]) {

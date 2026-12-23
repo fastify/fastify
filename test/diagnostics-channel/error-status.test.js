@@ -154,3 +154,45 @@ test('diagnostics channel error event should report 500 for error with statusCod
   t.assert.strictEqual(diagnosticsStatusCode, res.statusCode, 'diagnostics status should match response status')
   t.assert.strictEqual(diagnosticsError.message, 'custom invalid status')
 })
+
+test('diagnostics channel subscribers do not change the status while an async onError hook is still running', async (t) => {
+  for (const [name, handler] of [
+    ['sync', (req, reply) => {
+      reply.send(new Error('kaboom'))
+      throw Object.assign(new Error('second boom'), { statusCode: 418 })
+    }],
+    ['async', async (req, reply) => {
+      reply.send(new Error('kaboom'))
+      throw Object.assign(new Error('second boom'), { statusCode: 418 })
+    }]
+  ]) {
+    await t.test(name, async (t) => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      let diagnosticsError
+
+      const channel = diagnostics.channel('tracing:fastify.request.handler:error')
+      const onError = (msg) => {
+        diagnosticsError = msg.error
+      }
+      channel.subscribe(onError)
+      t.after(() => channel.unsubscribe(onError))
+
+      fastify.addHook('onError', async () => {
+        await new Promise(resolve => setImmediate(resolve))
+      })
+      fastify.get('/', handler)
+
+      const res = await fastify.inject('/')
+
+      t.assert.strictEqual(res.statusCode, 500)
+      t.assert.deepStrictEqual(res.json(), {
+        statusCode: 500,
+        error: 'Internal Server Error',
+        message: 'kaboom'
+      })
+      t.assert.strictEqual(diagnosticsError.message, 'second boom', 'subscribers still see the handler error')
+    })
+  }
+})

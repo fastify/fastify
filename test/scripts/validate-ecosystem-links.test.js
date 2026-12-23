@@ -178,11 +178,13 @@ describe('checkGitHubRepo', () => {
   it('returns invalid status for malformed owner or repository names', async () => {
     const { checkGitHubRepo } = loadValidateEcosystemLinksModule()
 
-    const result = await checkGitHubRepo('owner/evil', 'repo', 1)
+    for (const [owner, repo] of [['owner/evil', 'repo'], ['owner', '.'], ['owner', '..']]) {
+      const result = await checkGitHubRepo(owner, repo, 1)
 
-    assert.strictEqual(result.exists, false)
-    assert.strictEqual(result.status, 'invalid')
-    assert.strictEqual(result.error, 'Invalid GitHub repository identifier')
+      assert.strictEqual(result.exists, false)
+      assert.strictEqual(result.status, 'invalid')
+      assert.strictEqual(result.error, 'Invalid GitHub repository identifier')
+    }
   })
 
   it('retries on rate limit responses', async () => {
@@ -204,6 +206,24 @@ describe('checkGitHubRepo', () => {
     const result = await checkGitHubRepo('owner', 'repo', 1)
 
     assert.strictEqual(attempts, 2)
+    assert.strictEqual(result.exists, true)
+    assert.strictEqual(result.status, 200)
+  })
+
+  it('uses exponential backoff with a custom retry budget', async () => {
+    const { checkGitHubRepo } = loadValidateEcosystemLinksModule()
+    const delays = []
+
+    global.setTimeout = (fn, ms) => { delays.push(ms); fn(); return 0 }
+
+    const mockPool = mockAgent.get('https://api.github.com')
+    const request = { path: '/repos/owner/repo', method: 'HEAD' }
+    mockPool.intercept(request).reply(403).times(3)
+    mockPool.intercept(request).reply(200)
+
+    const result = await checkGitHubRepo('owner', 'repo', 5)
+
+    assert.deepStrictEqual(delays, [2000, 4000, 8000])
     assert.strictEqual(result.exists, true)
     assert.strictEqual(result.status, 200)
   })

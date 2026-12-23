@@ -1509,9 +1509,16 @@ fastify.listen({
   exclusive: false,
   readableAll: false,
   writableAll: false,
-  ipv6Only: false
+  ipv6Only: false,
+  reusePort: false
 }, (err) => {})
 ```
+
+With the [`cluster`](https://nodejs.org/api/cluster.html) module, `reusePort: true`
+lets every worker bind the port itself, and the operating system distributes the
+connections between them instead of the primary process. It needs Node.js
+v22.12.0 or v23.1.0 and a platform that supports it, such as Linux. See
+[`server.listen()`](https://nodejs.org/api/net.html#serverlistenoptions-callback).
 
 #### addresses
 <a id="addresses"></a>

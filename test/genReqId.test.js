@@ -448,3 +448,9 @@ test('genReqId set on root scope when using fastify-plugin', (t, done) => {
     completed()
   })
 })
+
+test('Should throw if genReqId is not a function', t => {
+  const expected = { code: 'FST_ERR_OPTION_NOT_FN', message: "genReqId option should be a function, instead got 'boolean'" }
+  t.assert.throws(() => Fastify({ genReqId: true }), expected)
+  t.assert.throws(() => Fastify().setGenReqId(true), expected)
+})

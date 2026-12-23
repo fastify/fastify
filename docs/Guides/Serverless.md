@@ -492,6 +492,22 @@ if (require.main === module) {
 }
 ```
 
+### Check graceful shutdown
+
+A successful response does not show that the process can finish an in-flight
+request during shutdown. To check Fastify's
+[shutdown lifecycle](../Reference/Lifecycle.md#shutdown-lifecycle) for HTTP/1.1:
+
+1. Start the server in a child process and send a request with a keep-alive
+   client.
+2. Wait for the handler to signal that it has started, then send `SIGTERM` and
+   have the child call `fastify.close()`.
+3. Assert the complete response body, the expected order of handler, response,
+   and shutdown events, and the child's exit code within a deadline.
+
+This checks the application's shutdown behavior with an in-flight request; it
+does not measure a hosting provider's termination grace period.
+
 ### Add a Dockerfile
 
 You can add any valid `Dockerfile` that packages and runs a Node app. A basic

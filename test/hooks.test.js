@@ -1330,6 +1330,97 @@ test('onSend hook throws', async t => {
   t.assert.strictEqual(putResult.status, 500)
 })
 
+test('errors thrown while sending the reply after an onSend hook calls done asynchronously are handled', async t => {
+  t.plan(5)
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onSend', (request, reply, payload, done) => {
+    setImmediate(() => done())
+  })
+
+  fastify.get('/', (req, reply) => {
+    // An invalid character in the location header makes writeHead throw
+    reply.redirect(req.query.returnTo)
+  })
+  fastify.get('/health', async () => 'healthy')
+
+  const fastifyServer = await fastify.listen({ port: 0 })
+
+  const result = await fetch(`${fastifyServer}/?returnTo=/%E2%80%99`, { redirect: 'manual' })
+  t.assert.strictEqual(result.status, 500)
+  const body = await result.json()
+  t.assert.strictEqual(body.code, 'ERR_INVALID_CHAR')
+  t.assert.strictEqual(result.headers.get('location'), null)
+
+  const health = await fetch(`${fastifyServer}/health`)
+  t.assert.strictEqual(health.status, 200)
+  t.assert.strictEqual(await health.text(), 'healthy')
+})
+
+test('errors thrown while sending the reply after a preSerialization hook calls done asynchronously are handled', async t => {
+  t.plan(4)
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('preSerialization', (request, reply, payload, done) => {
+    setImmediate(() => done())
+  })
+
+  fastify.get('/', (req, reply) => {
+    reply.header('x-custom', req.query.value)
+    return { hello: 'world' }
+  })
+  fastify.get('/health', async () => 'healthy')
+
+  const fastifyServer = await fastify.listen({ port: 0 })
+
+  const result = await fetch(`${fastifyServer}/?value=%E2%80%99`)
+  t.assert.strictEqual(result.status, 500)
+  t.assert.strictEqual((await result.json()).code, 'ERR_INVALID_CHAR')
+
+  const health = await fetch(`${fastifyServer}/health`)
+  t.assert.strictEqual(health.status, 200)
+  t.assert.strictEqual(await health.text(), 'healthy')
+})
+
+test('the response is destroyed if headers were already sent when an onSend hook calls done asynchronously', async t => {
+  t.plan(4)
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  let onErrorCalled = false
+  fastify.addHook('onError', (request, reply, error, done) => {
+    onErrorCalled = true
+    done()
+  })
+
+  fastify.addHook('onSend', (request, reply, payload, done) => {
+    if (request.url !== '/') {
+      done()
+      return
+    }
+    reply.raw.writeHead(200, { 'content-type': 'text/plain' })
+    reply.raw.write('partial')
+    setImmediate(() => done())
+  })
+
+  fastify.get('/', () => 'hello')
+  fastify.get('/health', async () => 'healthy')
+
+  const fastifyServer = await fastify.listen({ port: 0 })
+
+  await t.assert.rejects(async () => {
+    const result = await fetch(fastifyServer)
+    await result.text()
+  })
+  t.assert.strictEqual(onErrorCalled, false)
+
+  const health = await fetch(`${fastifyServer}/health`)
+  t.assert.strictEqual(health.status, 200)
+  t.assert.strictEqual(await health.text(), 'healthy')
+})
+
 test('onSend hook should receive valid request and reply objects if onRequest hook fails', (t, testDone) => {
   t.plan(4)
   const fastify = Fastify()

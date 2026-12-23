@@ -3222,6 +3222,35 @@ test('reply.send should throw if undefined error is thrown at onSend hook', (t, 
   })
 })
 
+for (const hook of ['onRequest', 'preParsing', 'preValidation', 'preHandler', 'preSerialization', 'onSend']) {
+  for (const value of [undefined, null]) {
+    test(`reply.send should throw if ${value} is thrown synchronously at ${hook} hook`, async t => {
+      t.plan(3)
+      const fastify = Fastify()
+      let handlerRan = false
+
+      fastify.addHook(hook, function () {
+        throw value
+      })
+
+      fastify.get('/', (req, reply) => {
+        handlerRan = true
+        reply.send({ hello: 'world' })
+      })
+
+      const res = await fastify.inject('/')
+      t.assert.strictEqual(res.statusCode, 500)
+      t.assert.deepStrictEqual(JSON.parse(res.payload), {
+        error: 'Internal Server Error',
+        code: 'FST_ERR_SEND_UNDEFINED_ERR',
+        message: 'Undefined error has occurred',
+        statusCode: 500
+      })
+      t.assert.strictEqual(handlerRan, hook === 'preSerialization' || hook === 'onSend')
+    })
+  }
+}
+
 test('onTimeout should be triggered', async t => {
   t.plan(4)
   const fastify = Fastify({ connectionTimeout: 500 })

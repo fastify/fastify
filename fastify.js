@@ -659,7 +659,7 @@ function fastify (serverOptions) {
 
     if (name === 'onClose') {
       this.onClose(fn.bind(this))
-    } else if (name === 'onReady' || name === 'onListen' || name === 'onRoute' || name === 'preClose') {
+    } else if (name === 'onReady' || name === 'onListen' || name === 'onRoute' || name === 'onNotFoundHandler' || name === 'preClose') {
       this[kHooks].add(name, fn)
     } else {
       this.after((err, done) => {

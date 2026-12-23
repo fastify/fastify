@@ -297,3 +297,46 @@ test('no warning for exposeHeadRoute', async t => {
 
   await fastify.ready()
 })
+
+test('HEAD route should not send content-type or content-length for a 204 response with a payload', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.get('/text', (req, reply) => {
+    reply.code(204).send('hello')
+  })
+
+  fastify.get('/json', (req, reply) => {
+    reply.code(204).send({ hello: 'world' })
+  })
+
+  fastify.get('/buffer', (req, reply) => {
+    reply.code(204).send(Buffer.from('hello'))
+  })
+
+  fastify.get('/stream', (req, reply) => {
+    reply.code(204).type('text/plain').send(stream.Readable.from(['hello']))
+  })
+
+  fastify.get('/web-stream', (req, reply) => {
+    reply.code(204).type('text/plain').send(new ReadableStream({
+      start (controller) {
+        controller.enqueue('hello')
+        controller.close()
+      }
+    }))
+  })
+
+  for (const url of ['/text', '/json', '/buffer', '/stream', '/web-stream']) {
+    const getRes = await fastify.inject({ method: 'GET', url })
+    const headRes = await fastify.inject({ method: 'HEAD', url })
+
+    t.assert.strictEqual(getRes.statusCode, 204)
+    t.assert.strictEqual(headRes.statusCode, 204)
+    // the HEAD response reports what the GET response reports
+    t.assert.strictEqual(getRes.headers['content-type'], undefined)
+    t.assert.strictEqual(getRes.headers['content-length'], undefined)
+    t.assert.strictEqual(headRes.headers['content-type'], undefined, `${url} content-type`)
+    t.assert.strictEqual(headRes.headers['content-length'], undefined, `${url} content-length`)
+  }
+})

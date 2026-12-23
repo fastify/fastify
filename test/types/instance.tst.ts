@@ -229,6 +229,7 @@ expect(server.listen({ port: 3000, host: '0.0.0.0' })).type.toBe<Promise<string>
 expect(server.listen({ port: 3000, host: '0.0.0.0', backlog: 42 })).type.toBe<Promise<string>>()
 expect(server.listen({ port: 3000, host: '0.0.0.0', backlog: 42, exclusive: true })).type.toBe<Promise<string>>()
 expect(server.listen({ port: 3000, host: '::/0', ipv6Only: true })).type.toBe<Promise<string>>()
+expect(server.listen({ port: 3000, host: '0.0.0.0', reusePort: true })).type.toBe<Promise<string>>()
 
 expect(server.listen(() => { })).type.toBe<void>()
 expect(server.listen({ port: 3000 }, () => { })).type.toBe<void>()
@@ -237,6 +238,7 @@ expect(server.listen({ port: 3000, host: '0.0.0.0' }, () => { })).type.toBe<void
 expect(server.listen({ port: 3000, host: '0.0.0.0', backlog: 42 }, () => { })).type.toBe<void>()
 expect(server.listen({ port: 3000, host: '0.0.0.0', backlog: 42, exclusive: true }, () => { })).type.toBe<void>()
 expect(server.listen({ port: 3000, host: '::/0', ipv6Only: true }, () => { })).type.toBe<void>()
+expect(server.listen({ port: 3000, host: '0.0.0.0', reusePort: true }, () => { })).type.toBe<void>()
 
 // test after method
 expect(server.after()).type.toBeAssignableTo<FastifyInstance>()

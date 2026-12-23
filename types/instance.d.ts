@@ -74,6 +74,14 @@ export interface FastifyListenOptions {
    */
   ipv6Only?: boolean;
   /**
+   * For TCP servers, setting `reusePort` to `true` allows multiple sockets on the same host to bind to the same port.
+   * Incoming connections are distributed by the operating system to listening sockets.
+   * This option is available only on some platforms, such as Linux 3.9+, DragonFlyBSD 3.6+, FreeBSD 12.0+, Solaris 11.4, and AIX 7.2.5+.
+   * Default to `false`.
+   * @since This option is available only in Node.js v23.1.0, v22.12.0 and greater
+   */
+  reusePort?: boolean;
+  /**
    * An AbortSignal that may be used to close a listening server.
    * @since This option is available only in Node.js v15.6.0 and greater
    */

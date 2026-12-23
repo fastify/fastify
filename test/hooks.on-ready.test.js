@@ -180,6 +180,35 @@ test('multiple ready calls', async t => {
   }
 })
 
+for (const value of [null, undefined]) {
+  for (const [style, hook] of [
+    ['sync', () => { throw value }],
+    ['callback', function (_done) { throw value }],
+    ['async', async () => { throw value }]
+  ]) {
+    test(`onReady rejects when the ${style} hook throws ${value}`, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      const nextHook = t.mock.fn()
+      fastify.addHook('onReady', hook)
+      fastify.addHook('onReady', nextHook)
+
+      await t.assert.rejects(fastify.ready(), { code: 'FST_ERR_SEND_UNDEFINED_ERR' })
+      t.assert.strictEqual(nextHook.mock.callCount(), 0)
+    })
+  }
+}
+
+test('onReady accepts done(null) and promises resolving to undefined', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onReady', done => done(null))
+  fastify.addHook('onReady', async () => {})
+  await fastify.ready()
+})
+
 test('onReady should manage error in sync', (t, done) => {
   t.plan(4)
   const fastify = Fastify()

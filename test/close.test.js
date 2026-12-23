@@ -739,6 +739,175 @@ test('preClose execution order', (t, done) => {
   })
 })
 
+test('preClose hooks all run when one of them fails', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', async () => {
+    order.push('first')
+    throw new Error('first preClose failed')
+  })
+  fastify.addHook('preClose', async () => {
+    order.push('second')
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      order.push('child')
+    })
+  })
+  fastify.addHook('onClose', async () => {
+    order.push('onClose')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'first preClose failed' })
+  t.assert.deepStrictEqual(order, ['first', 'second', 'child', 'onClose'])
+})
+
+test('preClose hooks all run when a callback hook reports an error', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', (done) => {
+    order.push('first')
+    done(new Error('callback preClose failed'))
+  })
+  fastify.addHook('preClose', (done) => {
+    order.push('second')
+    done()
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'callback preClose failed' })
+  t.assert.deepStrictEqual(order, ['first', 'second'])
+})
+
+test('preClose failure in a child scope does not skip other scopes', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      order.push('child first')
+      throw new Error('child preClose failed')
+    })
+    child.addHook('preClose', async () => {
+      order.push('child second')
+    })
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async () => {
+      order.push('sibling')
+    })
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'child preClose failed' })
+  t.assert.deepStrictEqual(order, ['child first', 'child second', 'sibling'])
+})
+
+test('preClose hook after a timed out hook still runs', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  const order = []
+
+  fastify.addHook('preClose', function hangingFirst (done) {
+    order.push('hangingFirst')
+  })
+  fastify.addHook('preClose', async function innocentSecond () {
+    order.push('innocentSecond')
+  })
+  fastify.addHook('preClose', async function thirdHook () {
+    order.push('thirdHook')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'preClose\' hook "hangingFirst" timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+  t.assert.deepStrictEqual(order, ['hangingFirst', 'innocentSecond', 'thirdHook'])
+})
+
+test('child preClose hooks still run when a parent hook times out', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  const order = []
+
+  fastify.addHook('preClose', function parentHanging (done) {
+    order.push('parentHanging')
+  })
+  fastify.register(async (child) => {
+    child.addHook('preClose', async function childFirst () {
+      order.push('childFirst')
+    })
+    child.addHook('preClose', async function childSecond () {
+      order.push('childSecond')
+    })
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'preClose\' hook "parentHanging" timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+  t.assert.deepStrictEqual(order, ['parentHanging', 'childFirst', 'childSecond'])
+})
+
+test('timed out anonymous preClose hook does not blame the next hook', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  const order = []
+
+  fastify.addHook('preClose', (done) => {
+    order.push('anonymous')
+  })
+  fastify.addHook('preClose', async function trailingNamed () {
+    order.push('trailingNamed')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'preClose\' hook timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+  t.assert.deepStrictEqual(order, ['anonymous', 'trailingNamed'])
+})
+
+for (const value of [null, undefined]) {
+  for (const [style, hook] of [
+    ['sync', () => { throw value }],
+    ['callback', function (_done) { throw value }],
+    ['async', async () => { throw value }]
+  ]) {
+    test(`preClose rejects and remaining hooks run when the ${style} hook throws ${value}`, async t => {
+      const fastify = Fastify()
+      const nextHook = t.mock.fn()
+      fastify.addHook('preClose', hook)
+      fastify.addHook('preClose', nextHook)
+
+      await fastify.ready()
+      await t.assert.rejects(fastify.close(), { code: 'FST_ERR_SEND_UNDEFINED_ERR' })
+      t.assert.strictEqual(nextHook.mock.callCount(), 1)
+    })
+  }
+}
+
+test('preClose callback hook that calls done and then throws fails close', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', (done) => {
+    order.push('first')
+    done()
+    throw new Error('thrown after done')
+  })
+  fastify.addHook('preClose', async () => {
+    order.push('second')
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), { message: 'thrown after done' })
+  t.assert.deepStrictEqual(order, ['first', 'second'])
+})
+
 test('does not destroy connections with in-flight requests (forceCloseConnections - idle)', { skip: noSupport }, async t => {
   const fastify = Fastify({ forceCloseConnections: 'idle' })
 

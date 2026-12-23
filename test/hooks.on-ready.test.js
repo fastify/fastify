@@ -349,6 +349,49 @@ test('onReady does not call done', (t, done) => {
   })
 })
 
+test('onReady timeout names the hook that hung, not the last one', async t => {
+  const fastify = Fastify({ pluginTimeout: 100 })
+  t.after(() => fastify.close())
+
+  fastify.addHook('onReady', function firstHook (done) { done() })
+  fastify.addHook('onReady', function hangingHook (done) {})
+  fastify.addHook('onReady', function lastHook (done) { done() })
+
+  await t.assert.rejects(fastify.ready(), {
+    code: 'FST_ERR_HOOK_TIMEOUT',
+    message: 'A callback for \'onReady\' hook "hangingHook" timed out. You may have forgotten to call \'done\' function or to resolve a Promise'
+  })
+})
+
+for (const value of [null, undefined]) {
+  for (const [style, hook] of [
+    ['sync', () => { throw value }],
+    ['callback', function (_done) { throw value }],
+    ['async', async () => { throw value }]
+  ]) {
+    test(`onReady rejects when the ${style} hook throws ${value}`, async t => {
+      const fastify = Fastify()
+      t.after(() => fastify.close())
+
+      const nextHook = t.mock.fn()
+      fastify.addHook('onReady', hook)
+      fastify.addHook('onReady', nextHook)
+
+      await t.assert.rejects(fastify.ready(), { code: 'FST_ERR_SEND_UNDEFINED_ERR' })
+      t.assert.strictEqual(nextHook.mock.callCount(), 0)
+    })
+  }
+}
+
+test('onReady accepts done(null) and promises resolving to undefined', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onReady', done => done(null))
+  fastify.addHook('onReady', async () => {})
+  await fastify.ready()
+})
+
 test('onReady execution order', (t, done) => {
   t.plan(3)
   const fastify = Fastify({ })

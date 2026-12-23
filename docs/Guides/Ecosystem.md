@@ -229,6 +229,10 @@ section.
   Fast sodium-based crypto for @mgcrea/fastify-session
 - [`@mgcrea/pino-pretty-compact`](https://github.com/mgcrea/pino-pretty-compact)
   A custom compact pino-base prettifier
+- [`@openreceive/fastify`](https://github.com/OpenReceive/openreceive/tree/master/packages/js/fastify)
+  Self-hosted Bitcoin Lightning checkout that pays into your own wallet over a
+  receive-only Nostr Wallet Connect (NWC) connection, with optional USDT and
+  USDC swaps.
 - [`@paymos/fastify`](https://paymos.io/docs/server-sdks)
   Fastify 5 plugin for [Paymos](https://paymos.io) custodial crypto payments
   and verified HMAC-SHA256 webhooks

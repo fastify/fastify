@@ -871,6 +871,19 @@ const schema = {
 
 fastify.post('/the/url', { schema }, handler)
 ```
+
+> When the route declares a response schema, Fastify looks for the reply status
+> code (for example `201`), then for its class (`2xx`), then for `default`. If
+> none of them is declared and the status code is a `2xx` other than `204` and
+> `205` (which are sent without a body), serialization **fails closed**:
+> Fastify throws `FST_ERR_MISSING_SERIALIZATION_FN` and replies with a
+> `500` error, instead of silently serializing the payload with
+> `JSON.stringify` (which would bypass the response schema). Every success
+> status code a route may reply with must be covered, or the route must define
+> a `2xx` or `default` key; to send them as they are, use an empty schema such
+> as `default: {}`. Payloads sent with other status codes, for example by an
+> error handler or by a hook that replies `401`, are serialized as before.
+
 A specific response schema can be defined for different content types.
 For example:
 ```js

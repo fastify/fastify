@@ -96,6 +96,218 @@ test('HEAD route should handle ReadableStream.cancel() error', (t, done) => {
   })
 })
 
+test('HEAD route mirrors status and headers of a web Response returned by GET', async t => {
+  t.plan(6)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response', (req, reply) => {
+    reply.send(new Response('hello world', {
+      status: 201,
+      headers: { 'x-demo': 'yes', 'content-type': 'text/plain' }
+    }))
+  })
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/web-response' })
+  t.assert.strictEqual(getRes.statusCode, 201)
+  t.assert.strictEqual(getRes.body, 'hello world')
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/web-response' })
+  t.assert.strictEqual(headRes.statusCode, 201)
+  t.assert.strictEqual(headRes.headers['x-demo'], 'yes')
+  t.assert.strictEqual(headRes.headers['content-type'], 'text/plain')
+  t.assert.strictEqual(headRes.body, '')
+})
+
+test('HEAD route cancels the body stream of a web Response', (t, done) => {
+  t.plan(3)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-stream', (req, reply) => {
+    return new Response(new ReadableStream({
+      start (controller) {
+        controller.enqueue('hi')
+      },
+      cancel (reason) {
+        t.assert.strictEqual(reason, 'Stream cancelled by HEAD route')
+      }
+    }), { status: 200 })
+  })
+
+  fastify.inject({
+    method: 'HEAD',
+    url: '/web-response-stream'
+  }, (error, res) => {
+    t.assert.ifError(error)
+    t.assert.strictEqual(res.statusCode, 200)
+    done()
+  })
+})
+
+test('HEAD route keeps GET error when web Response body is locked', async t => {
+  t.plan(3)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-locked', (req, reply) => {
+    const body = new ReadableStream({
+      start (controller) {
+        controller.enqueue('x')
+      }
+    })
+    const response = new Response(body)
+    body.getReader()
+    return response
+  })
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/web-response-locked' })
+  t.assert.strictEqual(getRes.statusCode, 500)
+  t.assert.strictEqual(getRes.json().code, 'FST_ERR_REP_READABLE_STREAM_LOCKED')
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/web-response-locked' })
+  t.assert.strictEqual(headRes.statusCode, 500)
+})
+
+test('HEAD route should handle web Response body.cancel() error via logController', (t, done) => {
+  t.plan(6)
+
+  const logStream = split(JSON.parse)
+  const expectedError = new Error('Response cancel error!')
+  const fastify = Fastify({
+    logger: {
+      stream: logStream,
+      level: 'error'
+    }
+  })
+
+  fastify.get('/web-response-cancel-error', (req, reply) => {
+    return new Response(new ReadableStream({
+      start (controller) {
+        controller.enqueue('hi')
+      },
+      cancel (reason) {
+        t.assert.strictEqual(reason, 'Stream cancelled by HEAD route')
+        throw expectedError
+      }
+    }), { status: 200 })
+  })
+
+  logStream.once('data', line => {
+    const { message, stack } = expectedError
+    t.assert.deepStrictEqual(line.err, { type: 'Error', message, stack })
+    t.assert.strictEqual(line.msg, 'Error on Stream found for HEAD route')
+    t.assert.strictEqual(line.level, 50)
+  })
+
+  fastify.inject({
+    method: 'HEAD',
+    url: '/web-response-cancel-error'
+  }, (error, res) => {
+    t.assert.ifError(error)
+    t.assert.strictEqual(res.statusCode, 200)
+    done()
+  })
+})
+
+test('HEAD route keeps GET error when web Response body is already consumed', async t => {
+  t.plan(4)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-consumed', async (req, reply) => {
+    const response = new Response('hello world')
+    await response.text()
+    return response
+  })
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/web-response-consumed' })
+  t.assert.strictEqual(getRes.statusCode, 500)
+  t.assert.strictEqual(getRes.json().code, 'FST_ERR_REP_RESPONSE_BODY_CONSUMED')
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/web-response-consumed' })
+  t.assert.strictEqual(headRes.statusCode, 500)
+  t.assert.strictEqual(headRes.body, '')
+})
+
+test('HEAD route mirrors a web Response without a body', async t => {
+  t.plan(6)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-no-content', (req, reply) => {
+    return new Response(null, { status: 204, headers: { 'x-demo': 'yes' } })
+  })
+
+  fastify.get('/web-response-redirect', (req, reply) => {
+    return Response.redirect('http://example.com/elsewhere', 302)
+  })
+
+  const noContent = await fastify.inject({ method: 'HEAD', url: '/web-response-no-content' })
+  t.assert.strictEqual(noContent.statusCode, 204)
+  t.assert.strictEqual(noContent.headers['x-demo'], 'yes')
+  t.assert.strictEqual(noContent.headers['content-length'], undefined)
+
+  const redirect = await fastify.inject({ method: 'HEAD', url: '/web-response-redirect' })
+  t.assert.strictEqual(redirect.statusCode, 302)
+  t.assert.strictEqual(redirect.headers.location, 'http://example.com/elsewhere')
+  t.assert.strictEqual(redirect.body, '')
+})
+
+test('HEAD route does not forward hop-by-hop headers of a web Response', async t => {
+  t.plan(7)
+
+  const fastify = Fastify()
+
+  fastify.get('/web-response-hop-by-hop', (req, reply) => {
+    return new Response('hello world', {
+      headers: {
+        'transfer-encoding': 'chunked',
+        connection: 'close',
+        'keep-alive': 'timeout=5',
+        'x-demo': 'yes'
+      }
+    })
+  })
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/web-response-hop-by-hop' })
+  t.assert.strictEqual(getRes.statusCode, 200)
+  t.assert.strictEqual(getRes.headers['keep-alive'], undefined)
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/web-response-hop-by-hop' })
+  t.assert.strictEqual(headRes.statusCode, 200)
+  t.assert.strictEqual(headRes.headers['x-demo'], 'yes')
+  t.assert.strictEqual(headRes.headers['transfer-encoding'], undefined)
+  t.assert.strictEqual(headRes.headers['keep-alive'], undefined)
+  t.assert.notStrictEqual(headRes.headers.connection, 'close')
+})
+
+test('HEAD route drops the content-length of an encoded web Response like GET', async t => {
+  t.plan(4)
+
+  const fastify = Fastify()
+
+  fastify.get('/', () => new Response('hello world', {
+    headers: { 'content-encoding': 'gzip', 'content-length': '41' }
+  }))
+
+  fastify.get('/identity', () => new Response('hello world', {
+    headers: { 'content-encoding': 'identity', 'content-length': '11' }
+  }))
+
+  const getRes = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(getRes.headers['content-length'], undefined)
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/' })
+  t.assert.strictEqual(headRes.headers['content-length'], undefined)
+
+  const getIdentity = await fastify.inject({ method: 'GET', url: '/identity' })
+  t.assert.strictEqual(getIdentity.headers['content-length'], '11')
+
+  const headIdentity = await fastify.inject({ method: 'HEAD', url: '/identity' })
+  t.assert.strictEqual(headIdentity.headers['content-length'], '11')
+})
+
 test('HEAD route should be exposed by default', async t => {
   t.plan(5)
 

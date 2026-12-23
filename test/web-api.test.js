@@ -2,10 +2,12 @@
 
 const { test } = require('node:test')
 const Fastify = require('../fastify')
+const { LogController } = Fastify
 const fs = require('node:fs')
 const { Readable } = require('node:stream')
 const { fetch: undiciFetch } = require('undici')
 const http = require('node:http')
+const http2 = require('node:http2')
 const { setTimeout: sleep } = require('node:timers/promises')
 
 test('should response with a ReadableStream', async (t) => {
@@ -727,4 +729,650 @@ test('keeps the content-length of a Response with identity content-encoding', as
 
   const res = await fastify.inject('/')
   t.assert.strictEqual(res.headers['content-length'], '5')
+})
+
+test('WebStream invalid chunk before headers sent triggers error handler and cancels stream', async (t) => {
+  t.plan(4)
+
+  let cancelReason = null
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+  const fastify = Fastify()
+
+  fastify.get('/', function (request, reply) {
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.enqueue({ invalid: true })
+      },
+      cancel (reason) {
+        cancelReason = reason
+        resolveCancel()
+      }
+    })
+    reply.send(stream)
+  })
+
+  const response = await fastify.inject({ method: 'GET', path: '/' })
+  await cancelPromise
+
+  t.assert.strictEqual(response.statusCode, 500)
+  t.assert.strictEqual(response.json().code, 'ERR_INVALID_ARG_TYPE')
+  t.assert.ok(cancelReason instanceof TypeError)
+  t.assert.strictEqual(cancelReason.code, 'ERR_INVALID_ARG_TYPE')
+})
+
+test('Response wrapping WebStream with invalid first chunk returns 500 and cancels stream', async (t) => {
+  t.plan(3)
+
+  let cancelReason = null
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+  const fastify = Fastify()
+
+  fastify.get('/', function () {
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.enqueue({ invalid: true })
+      },
+      cancel (reason) {
+        cancelReason = reason
+        resolveCancel()
+      }
+    })
+    return new Response(stream, {
+      status: 201,
+      headers: { 'content-type': 'text/plain' }
+    })
+  })
+
+  const response = await fastify.inject({ method: 'GET', path: '/' })
+  await cancelPromise
+
+  t.assert.strictEqual(response.statusCode, 500)
+  t.assert.strictEqual(response.json().code, 'ERR_INVALID_ARG_TYPE')
+  t.assert.strictEqual(cancelReason.code, 'ERR_INVALID_ARG_TYPE')
+})
+
+test('WebStream invalid chunk after headers sent logs error, cancels stream, and destroys response', async (t) => {
+  t.plan(5)
+
+  let loggedError = null
+  let cancelReason = null
+  const { promise: logPromise, resolve: resolveLog } = Promise.withResolvers()
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+
+  const fastify = Fastify({
+    logController: new class extends LogController {
+      streamError (error) {
+        loggedError = error
+        resolveLog()
+      }
+    }()
+  })
+  t.after(() => fastify.close())
+
+  fastify.get('/stream', function (request, reply) {
+    let count = 0
+    const stream = new ReadableStream({
+      pull (controller) {
+        if (count++ === 0) {
+          controller.enqueue('chunk-1')
+        } else {
+          controller.enqueue({ invalid: true })
+        }
+      },
+      cancel (reason) {
+        cancelReason = reason
+        resolveCancel()
+      }
+    })
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  fastify.get('/after', async () => ({ ok: true }))
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const baseUrl = `http://127.0.0.1:${fastify.server.address().port}`
+  const closed = await new Promise((resolve, reject) => {
+    const req = http.get(`${baseUrl}/stream`, (res) => {
+      res.resume()
+      res.on('close', () => resolve(true))
+    })
+    req.on('error', () => resolve(true))
+    const timer = setTimeout(() => reject(new Error('response hung')), 2000)
+    t.after(() => clearTimeout(timer))
+  })
+
+  await Promise.all([logPromise, cancelPromise])
+
+  t.assert.strictEqual(closed, true)
+  t.assert.strictEqual(loggedError.code, 'ERR_INVALID_ARG_TYPE')
+  t.assert.strictEqual(cancelReason.code, 'ERR_INVALID_ARG_TYPE')
+
+  const afterRes = await fetch(`${baseUrl}/after`)
+  t.assert.strictEqual(afterRes.status, 200)
+  t.assert.deepStrictEqual(await afterRes.json(), { ok: true })
+})
+
+test('WebStream sync-throwing trailer before headers sent returns 500 and clears trailer headers', async (t) => {
+  t.plan(6)
+
+  let trailerCalls = 0
+  const fastify = Fastify()
+
+  fastify.get('/', function (request, reply) {
+    reply.trailer('x-boom', function () {
+      trailerCalls++
+      throw new Error('trailer boom')
+    })
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.close()
+      }
+    })
+    reply.send(stream)
+  })
+
+  const response = await fastify.inject({ method: 'GET', path: '/' })
+
+  t.assert.strictEqual(response.statusCode, 500)
+  t.assert.strictEqual(response.json().message, 'trailer boom')
+  t.assert.strictEqual(response.headers['transfer-encoding'], undefined)
+  t.assert.strictEqual(response.headers.trailer, undefined)
+  t.assert.deepStrictEqual(response.trailers, {})
+  t.assert.strictEqual(trailerCalls, 1)
+})
+
+test('WebStream sync-throwing trailer after headers sent logs streamError and closes response', async (t) => {
+  t.plan(4)
+
+  let loggedError = null
+  const { promise: logPromise, resolve: resolveLog } = Promise.withResolvers()
+
+  const fastify = Fastify({
+    logController: new class extends LogController {
+      streamError (error) {
+        loggedError = error
+        resolveLog()
+      }
+    }()
+  })
+  t.after(() => fastify.close())
+
+  fastify.get('/stream', function (request, reply) {
+    reply.trailer('x-boom', function () {
+      throw new Error('trailer boom')
+    })
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.enqueue('hello')
+        controller.close()
+      }
+    })
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  fastify.get('/after', async () => ({ ok: true }))
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const baseUrl = `http://127.0.0.1:${fastify.server.address().port}`
+  const closed = await new Promise((resolve, reject) => {
+    const req = http.get(`${baseUrl}/stream`, (res) => {
+      res.resume()
+      res.on('close', () => resolve(true))
+      res.on('error', () => resolve(true))
+    })
+    req.on('error', () => resolve(true))
+    const timer = setTimeout(() => reject(new Error('response hung')), 2000)
+    t.after(() => clearTimeout(timer))
+  })
+
+  await logPromise
+
+  t.assert.strictEqual(closed, true)
+  t.assert.strictEqual(loggedError.message, 'trailer boom')
+
+  const afterRes = await fetch(`${baseUrl}/after`)
+  t.assert.strictEqual(afterRes.status, 200)
+  t.assert.deepStrictEqual(await afterRes.json(), { ok: true })
+})
+
+test('WebStream error before headers sent clears trailer state and skips trailer callbacks', async (t) => {
+  t.plan(5)
+
+  let trailerCalled = false
+  const fastify = Fastify()
+
+  fastify.get('/', function (request, reply) {
+    reply.trailer('x-sig', function (reply, payload, done) {
+      trailerCalled = true
+      done(null, 'sig')
+    })
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.error(new Error('stream boom'))
+      }
+    })
+    reply.send(stream)
+  })
+
+  const response = await fastify.inject({ method: 'GET', path: '/' })
+
+  t.assert.strictEqual(response.statusCode, 500)
+  t.assert.strictEqual(response.json().message, 'stream boom')
+  t.assert.strictEqual(trailerCalled, false)
+  t.assert.strictEqual(response.headers['transfer-encoding'], undefined)
+  t.assert.strictEqual(response.headers.trailer, undefined)
+})
+
+test('WebStream does not run trailer callbacks when response is destroyed while read is pending', async (t) => {
+  t.plan(2)
+
+  let trailerCalled = false
+  let cancelCalled = false
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.get('/', function (request, reply) {
+    reply.trailer('x-test', function (reply, payload, done) {
+      trailerCalled = true
+      done(null, 'val')
+    })
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.enqueue('hello')
+      },
+      pull () {
+        return new Promise(() => {})
+      },
+      cancel () {
+        cancelCalled = true
+        resolveCancel()
+      }
+    })
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  await new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${fastify.server.address().port}/`, (res) => {
+      res.once('data', () => {
+        req.destroy()
+        resolve()
+      })
+    })
+    req.on('error', () => {})
+  })
+
+  await cancelPromise
+  await sleep(50)
+
+  t.assert.strictEqual(cancelCalled, true)
+  t.assert.strictEqual(trailerCalled, false)
+})
+
+test('WebStream cancels reader when response is destroyed synchronously before read resolves', async (t) => {
+  t.plan(2)
+
+  let cancelCalled = false
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+  const fastify = Fastify()
+
+  fastify.get('/', function (request, reply) {
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.enqueue('hello')
+      },
+      cancel () {
+        cancelCalled = true
+        resolveCancel()
+      }
+    })
+    reply.send(stream)
+    reply.raw.destroy()
+  })
+
+  await t.assert.rejects(
+    () => fastify.inject({ method: 'GET', path: '/' }),
+    { message: 'response destroyed before completion' }
+  )
+  await cancelPromise
+
+  t.assert.strictEqual(cancelCalled, true)
+})
+
+test('WebStream skips trailers when response is destroyed synchronously before closed stream resolves', async (t) => {
+  t.plan(2)
+
+  let trailerCalled = false
+  const fastify = Fastify()
+
+  fastify.get('/', function (request, reply) {
+    reply.trailer('x-test', function (reply, payload, done) {
+      trailerCalled = true
+      done(null, 'val')
+    })
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.close()
+      }
+    })
+    reply.send(stream)
+    reply.raw.destroy()
+  })
+
+  await t.assert.rejects(
+    () => fastify.inject({ method: 'GET', path: '/' }),
+    { message: 'response destroyed before completion' }
+  )
+  await sleep(20)
+
+  t.assert.strictEqual(trailerCalled, false)
+})
+
+test('WebStream removes drain listener and cancels stream when response closes under backpressure', async (t) => {
+  t.plan(3)
+
+  let cancelCalled = false
+  let capturedRaw = null
+  let pullCount = 0
+  const { promise: writePromise, resolve: resolveWrite } = Promise.withResolvers()
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.get('/', function (request, reply) {
+    const raw = reply.raw
+    capturedRaw = raw
+    raw.write = function () {
+      resolveWrite()
+      return false
+    }
+
+    const stream = new ReadableStream({
+      pull (controller) {
+        pullCount++
+        controller.enqueue(Buffer.from(`chunk-${pullCount}`))
+      },
+      cancel () {
+        cancelCalled = true
+        resolveCancel()
+      }
+    }, { highWaterMark: 0 })
+
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const req = http.get(`http://127.0.0.1:${fastify.server.address().port}/`)
+  req.on('error', () => {})
+
+  await writePromise
+  req.destroy()
+  await cancelPromise
+
+  t.assert.strictEqual(cancelCalled, true)
+  t.assert.strictEqual(capturedRaw.listenerCount('drain'), 0)
+  t.assert.strictEqual(pullCount, 1)
+})
+
+test('WebStream error while waiting for drain logs error, removes drain listener, and destroys response immediately', async (t) => {
+  t.plan(5)
+
+  let loggedError = null
+  let capturedRaw = null
+  let streamController = null
+  const { promise: writePromise, resolve: resolveWrite } = Promise.withResolvers()
+  const { promise: logPromise, resolve: resolveLog } = Promise.withResolvers()
+
+  const fastify = Fastify({
+    logController: new class extends LogController {
+      streamError (error) {
+        loggedError = error
+        resolveLog()
+      }
+    }()
+  })
+  t.after(() => fastify.close())
+
+  fastify.get('/stream', function (request, reply) {
+    const raw = reply.raw
+    capturedRaw = raw
+    raw.write = function () {
+      raw.flushHeaders()
+      resolveWrite()
+      return false
+    }
+
+    const stream = new ReadableStream({
+      start (controller) {
+        streamController = controller
+        controller.enqueue(Buffer.from('chunk-1'))
+      }
+    })
+
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  fastify.get('/after', async () => ({ ok: true }))
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const baseUrl = `http://127.0.0.1:${fastify.server.address().port}`
+  const closedPromise = new Promise((resolve, reject) => {
+    const req = http.get(`${baseUrl}/stream`, (res) => {
+      res.resume()
+      res.on('close', () => resolve(true))
+    })
+    req.on('error', () => resolve(true))
+    const timer = setTimeout(() => reject(new Error('response hung waiting for drain')), 2000)
+    t.after(() => clearTimeout(timer))
+  })
+
+  await writePromise
+  streamController.error(new Error('mid-drain boom'))
+
+  const [closed] = await Promise.all([closedPromise, logPromise])
+
+  t.assert.strictEqual(closed, true)
+  t.assert.strictEqual(loggedError.message, 'mid-drain boom')
+  t.assert.strictEqual(capturedRaw.listenerCount('drain'), 0)
+
+  const afterRes = await fetch(`${baseUrl}/after`)
+  t.assert.strictEqual(afterRes.status, 200)
+  t.assert.deepStrictEqual(await afterRes.json(), { ok: true })
+})
+
+test('WebStream falsy error before headers sent normalizes to FST_ERR_SEND_UNDEFINED_ERR', async (t) => {
+  t.plan(2)
+
+  const fastify = Fastify()
+
+  fastify.get('/', function (request, reply) {
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.error()
+      }
+    })
+    reply.send(stream)
+  })
+
+  const response = await fastify.inject({ method: 'GET', path: '/' })
+
+  t.assert.strictEqual(response.statusCode, 500)
+  t.assert.strictEqual(response.json().code, 'FST_ERR_SEND_UNDEFINED_ERR')
+})
+
+test('WebStream falsy error after headers sent normalizes to FST_ERR_SEND_UNDEFINED_ERR', async (t) => {
+  t.plan(4)
+
+  let loggedError = null
+  const { promise: logPromise, resolve: resolveLog } = Promise.withResolvers()
+
+  const fastify = Fastify({
+    logController: new class extends LogController {
+      streamError (error) {
+        loggedError = error
+        resolveLog()
+      }
+    }()
+  })
+  t.after(() => fastify.close())
+
+  fastify.get('/stream', function (request, reply) {
+    let count = 0
+    const stream = new ReadableStream({
+      pull (controller) {
+        if (count++ === 0) {
+          controller.enqueue('hello')
+        } else {
+          controller.error()
+        }
+      }
+    })
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  fastify.get('/after', async () => ({ ok: true }))
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const baseUrl = `http://127.0.0.1:${fastify.server.address().port}`
+  const closed = await new Promise((resolve, reject) => {
+    const req = http.get(`${baseUrl}/stream`, (res) => {
+      res.resume()
+      res.on('close', () => resolve(true))
+    })
+    req.on('error', () => resolve(true))
+    const timer = setTimeout(() => reject(new Error('response hung')), 2000)
+    t.after(() => clearTimeout(timer))
+  })
+
+  await logPromise
+
+  t.assert.strictEqual(closed, true)
+  t.assert.strictEqual(loggedError.code, 'FST_ERR_SEND_UNDEFINED_ERR')
+
+  const afterRes = await fetch(`${baseUrl}/after`)
+  t.assert.strictEqual(afterRes.status, 200)
+  t.assert.deepStrictEqual(await afterRes.json(), { ok: true })
+})
+
+test('WebStream error on destroyed response before headers sent skips error handler', async (t) => {
+  t.plan(4)
+
+  let errorHandlerCalled = false
+  let loggedError = null
+  const { promise: logPromise, resolve: resolveLog } = Promise.withResolvers()
+  const { promise: gatePromise, reject: rejectGate } = Promise.withResolvers()
+
+  const fastify = Fastify({
+    logController: new class extends LogController {
+      streamError (error) {
+        loggedError = error
+        resolveLog()
+      }
+    }()
+  })
+
+  fastify.setErrorHandler(() => {
+    errorHandlerCalled = true
+  })
+
+  fastify.get('/', function (request, reply) {
+    const stream = new ReadableStream({
+      pull () {
+        return gatePromise
+      }
+    })
+    reply.send(stream)
+    reply.raw.destroy()
+    rejectGate(new Error('late stream error'))
+  })
+
+  await t.assert.rejects(
+    () => fastify.inject({ method: 'GET', path: '/' }),
+    { message: 'response destroyed before completion' }
+  )
+  await logPromise
+
+  t.assert.strictEqual(errorHandlerCalled, false)
+  t.assert.ok(loggedError instanceof Error)
+  t.assert.strictEqual(loggedError.message, 'late stream error')
+})
+
+test('WebStream invalid chunk over HTTP/2 closes stream cleanly without breaking session', async (t) => {
+  t.plan(3)
+
+  let loggedError = null
+  let cancelReason = null
+  const { promise: logPromise, resolve: resolveLog } = Promise.withResolvers()
+  const { promise: cancelPromise, resolve: resolveCancel } = Promise.withResolvers()
+
+  const fastify = Fastify({
+    http2: true,
+    logController: new class extends LogController {
+      streamError (error) {
+        loggedError = error
+        resolveLog()
+      }
+    }()
+  })
+
+  fastify.get('/stream', function (request, reply) {
+    let count = 0
+    const stream = new ReadableStream({
+      pull (controller) {
+        if (count++ === 0) {
+          controller.enqueue('hello')
+        } else {
+          controller.enqueue({ invalid: true })
+        }
+      },
+      cancel (reason) {
+        cancelReason = reason
+        resolveCancel()
+      }
+    })
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  fastify.get('/after', async () => 'ok')
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const client = http2.connect(`http://127.0.0.1:${fastify.server.address().port}`)
+  t.after(async () => {
+    client.destroy()
+    await fastify.close()
+  })
+
+  await new Promise((resolve) => {
+    const req = client.request({ ':path': '/stream' })
+    req.resume()
+    req.on('error', () => {})
+    req.on('close', resolve)
+    req.end()
+  })
+
+  await Promise.all([logPromise, cancelPromise])
+
+  t.assert.strictEqual(loggedError.code, 'ERR_INVALID_ARG_TYPE')
+  t.assert.strictEqual(cancelReason.code, 'ERR_INVALID_ARG_TYPE')
+
+  const afterBody = await new Promise((resolve, reject) => {
+    const req = client.request({ ':path': '/after' })
+    let data = ''
+    req.setEncoding('utf8')
+    req.on('data', (chunk) => { data += chunk })
+    req.on('end', () => resolve(data))
+    req.on('error', reject)
+    req.end()
+  })
+  t.assert.strictEqual(afterBody, 'ok')
 })

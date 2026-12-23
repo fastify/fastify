@@ -90,6 +90,36 @@ test('Should throw an error', async t => {
   }
 })
 
+test('Should not route the original url when rewriteUrl does not return a string', async t => {
+  t.plan(2)
+  let handlerCalled = false
+  let hookCalled = false
+  const fastify = Fastify({
+    rewriteUrl (req) {
+      return req.url.startsWith('/public') ? req.url : undefined
+    }
+  })
+
+  fastify.addHook('onRequest', (req, reply, done) => {
+    hookCalled = true
+    done()
+  })
+
+  fastify.post('/admin/delete', (req, reply) => {
+    handlerCalled = true
+    reply.send({ deleted: true })
+  })
+
+  const fastifyServer = await fastify.listen({ port: 0 })
+
+  t.after(() => fastify.close())
+
+  await t.assert.rejects(fetch(`${fastifyServer}/admin/delete`, { method: 'POST' }))
+  // give the server a chance to run anything it wrongly dispatched
+  await new Promise(resolve => setTimeout(resolve, 50))
+  t.assert.deepStrictEqual({ handlerCalled, hookCalled }, { handlerCalled: false, hookCalled: false })
+})
+
 test('Should rewrite url but keep originalUrl unchanged', async t => {
   t.plan(6)
   const fastify = Fastify({

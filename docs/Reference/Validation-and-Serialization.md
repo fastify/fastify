@@ -876,7 +876,7 @@ fastify.post('/the/url', { schema }, handler)
 > code (for example `201`), then for its class (`2xx`), then for `default`. If
 > none of them is declared and the status code is a `2xx` other than `204` and
 > `205` (which are sent without a body), serialization **fails closed**:
-> Fastify throws `FST_ERR_MISSING_STATUS_SERIALIZATION_FN` and replies with a
+> Fastify throws `FST_ERR_MISSING_SERIALIZATION_FN` and replies with a
 > `500` error, instead of silently serializing the payload with
 > `JSON.stringify` (which would bypass the response schema). Every success
 > status code a route may reply with must be covered, or the route must define

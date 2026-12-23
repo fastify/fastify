@@ -1560,7 +1560,7 @@ test('fails closed when no response schema matches the status code', async t => 
   for (const [method, url] of [['POST', '/created'], ['GET', '/accepted']]) {
     const res = await fastify.inject({ method, url })
     t.assert.strictEqual(res.statusCode, 500, url)
-    t.assert.strictEqual(res.json().code, 'FST_ERR_MISSING_STATUS_SERIALIZATION_FN', url)
+    t.assert.strictEqual(res.json().code, 'FST_ERR_MISSING_SERIALIZATION_FN', url)
     t.assert.ok(!res.payload.includes('SHOULD_NOT_LEAK'), url)
   }
 })
@@ -1714,7 +1714,7 @@ test('reply.serialize() fails closed when no response schema matches the status 
     reply.code(201)
     t.assert.throws(
       () => reply.serialize({ name: 'alice', password: 'SHOULD_NOT_LEAK' }),
-      { code: 'FST_ERR_MISSING_STATUS_SERIALIZATION_FN' }
+      { code: 'FST_ERR_MISSING_SERIALIZATION_FN' }
     )
     reply.code(200)
     reply.type('application/json').send(reply.serialize({ name: 'alice', password: 'SHOULD_NOT_LEAK' }))
@@ -1723,4 +1723,55 @@ test('reply.serialize() fails closed when no response schema matches the status 
   const res = await fastify.inject('/')
   t.assert.strictEqual(res.statusCode, 200)
   t.assert.deepStrictEqual(res.json(), { name: 'alice' })
+})
+
+test('a custom error handler that replies with an unmatched 2xx status code fails closed', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const response = {
+    200: {
+      type: 'object',
+      properties: { id: { type: 'integer' } }
+    }
+  }
+
+  // e.g. a graceful-degradation handler that turns an upstream failure into
+  // a "202 Accepted, retry later" reply
+  fastify.setErrorHandler((err, req, reply) => {
+    reply.code(202).send({ queued: true, reason: err.message })
+  })
+
+  fastify.get('/', { schema: { response } }, async () => {
+    throw new Error('upstream down')
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 500)
+  t.assert.strictEqual(res.json().code, 'FST_ERR_MISSING_SERIALIZATION_FN')
+  t.assert.ok(!res.payload.includes('upstream down'))
+})
+
+test('a custom error handler that replies with a declared 2xx status code is serialized with its schema', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const response = {
+    200: {
+      type: 'object',
+      properties: { id: { type: 'integer' } }
+    }
+  }
+
+  fastify.setErrorHandler((err, req, reply) => {
+    reply.code(200).send({ id: 0, reason: err.message })
+  })
+
+  fastify.get('/', { schema: { response } }, async () => {
+    throw new Error('upstream down')
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { id: 0 })
 })

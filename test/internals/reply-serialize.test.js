@@ -63,7 +63,7 @@ function getResponseSchema () {
 }
 
 test('Reply#compileSerializationSchema', async t => {
-  t.plan(4)
+  t.plan(7)
 
   await t.test('Should return a serialization function', async t => {
     const fastify = Fastify()
@@ -201,6 +201,112 @@ test('Reply#compileSerializationSchema', async t => {
       })
     }
   )
+
+  await t.test('Should compile a new serialize fn when the metadata changes', async t => {
+    const fastify = Fastify()
+    const compiled = []
+    let first, fromCache
+
+    t.plan(7)
+
+    const schemaObj = getDefaultSchema()
+
+    const custom = ({ httpStatus, contentType }) => {
+      compiled.push({ httpStatus, contentType })
+      return input => JSON.stringify({ httpStatus, contentType, ...input })
+    }
+
+    fastify.get('/', { serializerCompiler: custom }, (req, reply) => {
+      first = reply.compileSerializationSchema(schemaObj, '200', 'application/json')
+      const second = reply.compileSerializationSchema(schemaObj, '201', 'application/json')
+      const third = reply.compileSerializationSchema(schemaObj, '200', 'application/vnd.example+json')
+
+      t.assert.notStrictEqual(first, second)
+      t.assert.notStrictEqual(first, third)
+      t.assert.strictEqual(
+        second({ hello: 'world' }),
+        JSON.stringify({ httpStatus: '201', contentType: 'application/json', hello: 'world' })
+      )
+      t.assert.strictEqual(
+        third({ hello: 'world' }),
+        JSON.stringify({ httpStatus: '200', contentType: 'application/vnd.example+json', hello: 'world' })
+      )
+      t.assert.deepStrictEqual(compiled, [
+        { httpStatus: '200', contentType: 'application/json' },
+        { httpStatus: '201', contentType: 'application/json' },
+        { httpStatus: '200', contentType: 'application/vnd.example+json' }
+      ])
+
+      t.assert.strictEqual(reply.compileSerializationSchema(schemaObj, '200', 'application/json'), first)
+
+      fromCache = reply.getSerializationFunction(schemaObj)
+
+      reply.send({ hello: 'world' })
+    })
+
+    await fastify.inject({
+      path: '/',
+      method: 'GET'
+    })
+
+    t.assert.strictEqual(fromCache, first)
+  })
+
+  await t.test('Should return the oldest remaining serialize fn once the cache evicts', async t => {
+    const fastify = Fastify()
+    const fns = []
+    let fromCache
+
+    t.plan(1)
+
+    const schemaObj = getDefaultSchema()
+
+    const custom = ({ httpStatus }) => {
+      return input => JSON.stringify({ httpStatus, ...input })
+    }
+
+    fastify.get('/', { serializerCompiler: custom }, (req, reply) => {
+      for (let i = 0; i < 101; i++) {
+        fns.push(reply.compileSerializationSchema(schemaObj, String(i), 'application/json'))
+      }
+
+      fromCache = reply.getSerializationFunction(schemaObj)
+
+      reply.send({ hello: 'world' })
+    })
+
+    await fastify.inject({
+      path: '/',
+      method: 'GET'
+    })
+
+    t.assert.strictEqual(fromCache, fns[1])
+  })
+
+  await t.test('Should compile the schema once with the default compiler', async t => {
+    const fastify = Fastify()
+
+    t.plan(3)
+
+    const schemaObj = getDefaultSchema()
+
+    fastify.get('/', (req, reply) => {
+      const first = reply.compileSerializationSchema(schemaObj, '200', 'application/json')
+      const second = reply.compileSerializationSchema(schemaObj, '201', 'application/json')
+      const third = reply.compileSerializationSchema(schemaObj, '200', 'application/vnd.example+json')
+
+      t.assert.strictEqual(first, second)
+      t.assert.strictEqual(first, third)
+      t.assert.strictEqual(reply.getSerializationFunction(schemaObj), first)
+
+      reply.send({ hello: 'world' })
+    })
+
+    await fastify.inject({
+      path: '/',
+      method: 'GET'
+    })
+  })
 
   await t.test('Should build a WeakMap for cache when called', async t => {
     const fastify = Fastify()
@@ -432,7 +538,7 @@ test('Reply#getSerializationFunction', async t => {
 })
 
 test('Reply#serializeInput', async t => {
-  t.plan(6)
+  t.plan(8)
 
   await t.test(
     'Should throw if missed serialization function from HTTP status',
@@ -500,6 +606,82 @@ test('Reply#serializeInput', async t => {
         code: 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN',
         error: 'Internal Server Error',
         message: 'Missing serialization function. Key "3xx:application/vnd.v1+json"'
+      })
+    }
+  )
+
+  await t.test(
+    'Should keep an invalid string content type for the missing-serializer error',
+    async t => {
+      const fastify = Fastify()
+
+      t.plan(2)
+
+      fastify.get('/', {
+        schema: {
+          response: {
+            '3xx': {
+              content: {
+                'application/json': {
+                  schema: { type: 'object' }
+                }
+              }
+            }
+          }
+        }
+      }, (req, reply) => {
+        reply.serializeInput({}, '3xx', 'not a media type')
+      })
+
+      const result = await fastify.inject({
+        path: '/',
+        method: 'GET'
+      })
+
+      t.assert.strictEqual(result.statusCode, 500)
+      t.assert.deepStrictEqual(result.json(), {
+        statusCode: 500,
+        code: 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN',
+        error: 'Internal Server Error',
+        message: 'Missing serialization function. Key "3xx:not a media type"'
+      })
+    }
+  )
+
+  await t.test(
+    'Should keep a non-string content type for the missing-serializer error',
+    async t => {
+      const fastify = Fastify()
+
+      t.plan(2)
+
+      fastify.get('/', {
+        schema: {
+          response: {
+            '3xx': {
+              content: {
+                'application/json': {
+                  schema: { type: 'object' }
+                }
+              }
+            }
+          }
+        }
+      }, (req, reply) => {
+        reply.serializeInput({}, '3xx', 42)
+      })
+
+      const result = await fastify.inject({
+        path: '/',
+        method: 'GET'
+      })
+
+      t.assert.strictEqual(result.statusCode, 500)
+      t.assert.deepStrictEqual(result.json(), {
+        statusCode: 500,
+        code: 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN',
+        error: 'Internal Server Error',
+        message: 'Missing serialization function. Key "3xx:42"'
       })
     }
   )

@@ -122,6 +122,19 @@ test('Request with undefined config', t => {
   t.assert.ok(!('undefined' in request))
 })
 
+test('hostname resolves the trusted host once per read', t => {
+  const trustProxy = t.mock.fn(() => true)
+  const ProxyRequest = Request.buildRequest(Request, trustProxy)
+  const headers = { 'x-forwarded-host': 'example.com:8080' }
+  const request = new ProxyRequest('id', {}, { headers, socket: { remoteAddress: '127.0.0.1' } })
+
+  t.assert.strictEqual(request.hostname, 'example.com')
+  t.assert.strictEqual(trustProxy.mock.callCount(), 1)
+  headers['x-forwarded-host'] = '[::1]:8080'
+  t.assert.strictEqual(request.hostname, '[::1]')
+  t.assert.strictEqual(trustProxy.mock.callCount(), 2)
+})
+
 test('Regular request - hostname from authority', t => {
   t.plan(3)
   const headers = {

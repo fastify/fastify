@@ -1765,9 +1765,10 @@ test('reply should not call the custom serializer for errors and not found', asy
 })
 
 test('reply.then', async t => {
-  t.plan(4)
+  t.plan(5)
 
   function request () { }
+  request[kRouteContext] = { server: { [kLogController]: new LogController() } }
 
   await t.test('without an error', (t, done) => {
     t.plan(1)
@@ -1780,7 +1781,28 @@ test('reply.then', async t => {
       done()
     })
 
+    response.end()
     response.destroy()
+  })
+
+  await t.test('does not fulfill when nothing was sent and the client disconnects', async t => {
+    t.plan(1)
+
+    const response = new Writable()
+    const reply = new Reply(response, request)
+    let fulfilled = false
+
+    reply.then(function () {
+      fulfilled = true
+    })
+
+    // Simulate an early client disconnect before the response was sent.
+    // The thenable must stay pending so the hook chain stops and the
+    // protected handler is not reached (see GHSA-xf8g-mcp2-r5vm).
+    response.destroy()
+
+    await new Promise(resolve => response.once('close', resolve))
+    t.assert.strictEqual(fulfilled, false)
   })
 
   await t.test('with an error', (t, done) => {
@@ -2018,7 +2040,10 @@ test('reply.send will intercept ERR_HTTP_HEADERS_SENT and log an error message',
     }
   }
 
-  const reply = new Reply(response, { [kRouteContext]: { onSend: null }, raw: { url: '/hello', method: 'GET' } }, log)
+  const reply = new Reply(response, {
+    [kRouteContext]: { onSend: null, server: { [kLogController]: new LogController() } },
+    raw: { url: '/hello', method: 'GET' }
+  }, log)
 
   try {
     reply.send('')

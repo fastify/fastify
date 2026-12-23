@@ -1,6 +1,7 @@
 'use strict'
 
 const { test } = require('node:test')
+const { connect } = require('node:net')
 const Fastify = require('..')
 const {
   FST_ERR_INVALID_URL
@@ -121,6 +122,41 @@ test('exposeHeadRoute should not reuse the same route option', async t => {
   })
 })
 
+test('onRoute identifies generated HEAD routes', async t => {
+  const fastify = Fastify()
+  const routes = []
+
+  fastify.addHook('onRoute', function (routeOptions) {
+    routes.push({
+      method: routeOptions.method,
+      url: routeOptions.url,
+      isGeneratedHeadRoute: routeOptions.isGeneratedHeadRoute
+    })
+  })
+
+  fastify.get('/get', async () => 'ok')
+  fastify.head('/explicit-head', async () => 'ok')
+  fastify.route({
+    method: ['GET', 'HEAD'],
+    url: '/explicit-methods',
+    handler: async () => 'ok'
+  })
+  await fastify.register(async function routes (fastify) {
+    fastify.get('/', async () => 'ok')
+  }, { prefix: '/prefix' })
+  await fastify.ready()
+
+  t.assert.deepStrictEqual(routes, [
+    { method: 'GET', url: '/get', isGeneratedHeadRoute: false },
+    { method: 'HEAD', url: '/get', isGeneratedHeadRoute: true },
+    { method: 'HEAD', url: '/explicit-head', isGeneratedHeadRoute: false },
+    { method: ['GET', 'HEAD'], url: '/explicit-methods', isGeneratedHeadRoute: false },
+    { method: 'GET', url: '/prefix', isGeneratedHeadRoute: false },
+    { method: 'HEAD', url: '/prefix', isGeneratedHeadRoute: true },
+    { method: 'HEAD', url: '/prefix/', isGeneratedHeadRoute: true }
+  ])
+})
+
 test('using fastify.all when a catchall is defined does not degrade performance', { timeout: 30000 }, async t => {
   t.plan(1)
 
@@ -222,4 +258,34 @@ test('Will pass onSend hook to HEAD method if exposeHeadRoutes is true /2', asyn
   })
 
   t.assert.strictEqual(result.headers['x-content-type'], 'application/fastify')
+})
+
+test('request.url is raw while routeOptions.url reflects the matched route', async t => {
+  const fastify = Fastify()
+  fastify.get('/admin', req => ({ url: req.url, route: req.routeOptions.url }))
+  const res = await fastify.inject('/%61dmin')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { url: '/%61dmin', route: '/admin' })
+})
+
+test('request.url keeps an absolute-form target while routeOptions.url is the matched route', (t, done) => {
+  t.plan(2)
+  let data = Buffer.alloc(0)
+  const fastify = Fastify()
+
+  t.after(() => fastify.close())
+
+  fastify.get('/admin', req => ({ url: req.url, route: req.routeOptions.url }))
+  fastify.listen({ port: 0 }, err => {
+    t.assert.ifError(err)
+
+    const socket = connect(fastify.server.address().port)
+    socket.write('GET http://example.com/admin HTTP/1.1\r\nHost: example.com\r\nConnection: close\r\n\r\n')
+    socket.on('data', c => (data = Buffer.concat([data, c])))
+    socket.on('end', () => {
+      const body = data.toString('utf-8').split('\r\n\r\n')[1]
+      t.assert.deepStrictEqual(JSON.parse(body), { url: 'http://example.com/admin', route: '/admin' })
+      done()
+    })
+  })
 })

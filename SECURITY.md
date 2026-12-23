@@ -36,6 +36,15 @@ validating or allowlisting it is an application-level vulnerability. A template
 root used to resolve filenames is not a security sandbox unless the API
 explicitly guarantees path containment. Bypasses of documented containment
 or built-in path validation remain in scope.
+- **Decoded route parameters used as paths**: Route parameters and wildcards
+are percent-decoded, so `request.params` values may contain `/`, `.`, `..`, or
+other reserved characters (for example, `..%2f` becomes `../`), and a wildcard
+captures literal `/` as well. Passing them to `path.join`, `fs` APIs, or other
+filesystem sinks without validation or path containment is an
+application-level vulnerability (see
+[Routes](./docs/Reference/Routes.md#url-building) and
+[Request](./docs/Reference/Request.md#params)). Bypasses of the path
+containment in official plugins such as `@fastify/static` remain in scope.
 - **Malicious application code**: Issues caused by intentionally malicious
 plugins or handlers (application code is trusted)
 - **Validation schema issues**: Weak or incorrect schemas provided by developers
@@ -55,6 +64,46 @@ parser has a matching validation schema entry. This is a configuration concern,
 not a framework vulnerability (see
 [Validation and Serialization](./docs/Reference/Validation-and-Serialization.md)
 and [Content-Type Parser](./docs/Reference/ContentTypeParser.md))
+- **Non-canonical `content` schema keys**: Per-content-type schemas
+(`schema.body.content` and `schema.response[code].content`) are selected by an
+exact match on the essence MIME type of the request or reply: lowercase,
+without parameters or whitespace (e.g. `application/json`). The only other
+supported key is the `*/*` catch-all for response schemas. Any other spelling,
+such as `Application/JSON`, `application/json; charset=utf-8`,
+` application/json `, or `application/*`, never matches. Body validation for
+that entry is skipped, and the response is serialized without that schema (or
+rejected with an error on releases that fail closed). The key is part of the
+trusted route schema, so this is a configuration concern, not a framework
+vulnerability. A route that uses the canonical key keeps validating no matter
+what casing, parameters, or whitespace the client sends in the
+`Content-Type` header. Bypasses against canonical keys remain in scope (see
+[Validation and Serialization](./docs/Reference/Validation-and-Serialization.md))
+- **Headers forwarded from a web `Response`**: When a handler sends or returns
+a `Response` object (for example, `return fetch(url)` to proxy an upstream),
+Fastify copies its status and headers onto the reply. The `Response` is part of
+trusted application code, even when its contents came from an upstream server.
+An application that forwards an upstream response is acting as an intermediary,
+and it is responsible for removing hop-by-hop and framing headers
+(`connection`, `keep-alive`, `transfer-encoding`, `content-length`,
+`content-encoding`, `upgrade`, `proxy-connection`, `te`, `trailer`) that do not
+describe the response it sends (see RFC 9110 §7.6.1 and RFC 9112 §6). Response
+framing mismatches, HTTP/2 errors, or process crashes caused by such forwarded
+headers are application concerns, not framework vulnerabilities. Issues where
+a client request alone, without such headers set by the application, makes
+Fastify emit an invalid response remain in scope
+- **Invalid header values set by the application**: Node.js rejects a header
+value that contains characters it does not allow, such as CR, LF, or
+characters outside Latin-1, with `ERR_INVALID_CHAR`. Header values that
+application code sets, through `reply.header()`, `reply.headers()`,
+`reply.redirect()`, `reply.trailer()`, or the `headers` of an error it sends,
+are trusted. Encoding a value derived from the request (for example with
+`encodeURI`, `encodeurl`, or `content-disposition`) is the application's
+responsibility (see [Reply](./docs/Reference/Reply.md#header)). Errors or
+process crashes caused by such values are application concerns on every code
+path, including a reply that completes after an asynchronous hook or handler.
+Fastify aims to answer them with a 500 on every path and fixes a gap there as
+a regular bug. Issues where a client request alone, without a header value set
+by the application, makes Fastify write an invalid header remain in scope
 - **`insecureHTTPParser: true` deployments**: Reports that rely on enabling
 Node.js `insecureHTTPParser` are out of scope; Fastify assumes this flag is
 `false`
@@ -64,6 +113,16 @@ application (not Fastify core dependencies)
 user route handlers
 - **Information disclosure by design**: Exposing error details or stack traces
 explicitly enabled via configuration options
+
+## Pre-release versions
+
+Pre-release versions, such as `-alpha` and `-rc` releases (for example,
+`6.0.0-alpha.1` or `6.0.0-rc.2`), are not supported for production use and
+do not receive security releases. A vulnerability that affects only a
+pre-release is fixed in the next pre-release or in the stable release, without
+a security advisory or a CVE. When a vulnerability affects both stable and
+pre-release versions, the advisory and the CVE list only the affected stable
+versions.
 
 ## Reporting vulnerabilities
 
@@ -153,6 +212,9 @@ The report's vulnerable versions upper limit should be set to:
   report.
 * the last vulnerable version. For example: `<=1.2.3` if a fix exists in `1.2.4`
 
+Pre-release versions (`-alpha`, `-rc`) are not listed in the vulnerable or
+patched version ranges (see [Pre-release versions](#pre-release-versions)).
+
 ### Publication
 
 **Delay:** 90 days
@@ -200,6 +262,8 @@ work as a member of the Fastify Core team.
 * [__KaKa Ng__](https://github.com/climba03003)
 * [__James Sumners__](https://github.com/jsumners),
   <https://x.com/jsumners79>, <https://www.npmjs.com/~jsumners>
+* [__Ulises Gascón__](https://github.com/UlisesGascon),
+  <https://www.npmjs.com/~ulisesgascon>
 
 ## OpenSSF CII Best Practices
 

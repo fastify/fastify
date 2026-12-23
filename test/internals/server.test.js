@@ -91,3 +91,52 @@ test('DNS returns more than two binding', (t, done) => {
     done()
   })
 })
+
+function createServerWithMultipleBindings (options) {
+  // Use a stub so multiple bindings are exercised regardless of how the host
+  // resolves localhost in a given environment.
+  const { createServer } = proxyquire('../../lib/server', {
+    'node:dns': {
+      lookup: (hostname, lookupOptions, cb) => {
+        cb(null, [
+          { address: '::1', family: 6 },
+          { address: '127.0.0.1', family: 4 }
+        ])
+      }
+    }
+  })
+  return createServer(options, handler)
+}
+
+test('unref propagates to secondary bindings and closes them', async t => {
+  t.plan(1)
+  const { server, listen } = createServerWithMultipleBindings({ forceCloseConnections: true })
+
+  await new Promise((resolve, reject) => {
+    listen.call(Fastify(), { port: 0, host: 'localhost' }, (err) => {
+      if (err) return reject(err)
+      server.unref()
+      server.close((closeErr) => {
+        if (closeErr) return reject(closeErr)
+        t.assert.strictEqual(server.listening, false)
+        resolve()
+      })
+    })
+  })
+})
+
+test('closes secondary HTTP/2 bindings', async t => {
+  t.plan(1)
+  const { server, listen } = createServerWithMultipleBindings({ http2: true, forceCloseConnections: true })
+
+  await new Promise((resolve, reject) => {
+    listen.call(Fastify(), { port: 0, host: 'localhost' }, (err) => {
+      if (err) return reject(err)
+      server.close((closeErr) => {
+        if (closeErr) return reject(closeErr)
+        t.assert.strictEqual(server.listening, false)
+        resolve()
+      })
+    })
+  })
+})

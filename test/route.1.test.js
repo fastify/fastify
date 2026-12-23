@@ -234,6 +234,23 @@ test('route', async t => {
   })
 })
 
+test('route initialization runs in registration order and stops at the first error', async t => {
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  const compiled = []
+  fastify.setValidatorCompiler(({ url }) => {
+    compiled.push(url)
+    if (url === '/second') throw new Error('invalid schema')
+    return () => true
+  })
+
+  for (const url of ['/first', '/second', '/third']) {
+    fastify.get(url, { schema: { querystring: { type: 'object' } } }, () => 'ok')
+  }
+
+  await t.assert.rejects(fastify.ready(), { code: 'FST_ERR_SCH_VALIDATION_BUILD' })
+  t.assert.deepStrictEqual(compiled, ['/first', '/second'])
+})
+
 test('invalid schema - route', (t, done) => {
   t.plan(3)
 

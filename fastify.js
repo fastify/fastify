@@ -1,6 +1,6 @@
 'use strict'
 
-const VERSION = '6.0.0-alpha.5'
+const VERSION = '6.0.0-alpha.7'
 
 const Avvio = require('avvio')
 const http = require('node:http')
@@ -60,6 +60,15 @@ const {
 
 const { defaultInitOptions } = getSecuredInitialConfig
 
+const booleanRouterOptions = [
+  'allowUnsafeRegex',
+  'caseSensitive',
+  'compile',
+  'ignoreDuplicateSlashes',
+  'ignoreTrailingSlash',
+  'useSemicolonDelimiter'
+]
+
 const {
   FST_ERR_ASYNC_CONSTRAINT,
   FST_ERR_BAD_URL,
@@ -67,8 +76,8 @@ const {
   FST_ERR_OPTIONS_NOT_OBJ,
   FST_ERR_QSP_NOT_FN,
   FST_ERR_SCHEMA_CONTROLLER_BUCKET_OPT_NOT_FN,
-  FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_OBJ,
-  FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_ARR,
+  FST_ERR_AJV_OPT_REMOVED,
+  FST_ERR_SERIALIZER_OPTS_REMOVED,
   FST_ERR_INSTANCE_ALREADY_STARTED,
   FST_ERR_REOPENED_CLOSE_SERVER,
   FST_ERR_ROUTE_REWRITE_NOT_STR,
@@ -453,6 +462,21 @@ function fastify (serverOptions) {
     })
   })
 
+  // Removing a separate one-time listener for every route is quadratic.
+  // Use one queue to preserve the order of routes and not-found handlers.
+  const preReadyCallbacks = []
+  function onPreReady (callback) {
+    preReadyCallbacks.push(callback)
+  }
+
+  avvio.once('preReady', () => {
+    try {
+      for (const callback of preReadyCallbacks) callback()
+    } finally {
+      preReadyCallbacks.length = 0
+    }
+  })
+
   // Create route event (bad URL, max param length, etc) context
   const routeEventContext = new Context({
     server: fastify,
@@ -464,7 +488,7 @@ function fastify (serverOptions) {
   fourOhFour.arrange404(fastify)
 
   router.setup(options, {
-    avvio,
+    onPreReady,
     fourOhFour,
     hasLogger,
     setupResponseListeners,
@@ -668,8 +692,9 @@ function fastify (serverOptions) {
     if (req.headers['accept-version'] !== undefined) {
       // we remove the accept-version header for performance result
       // because we do not want to go through the constraint checking
-      // the usage of symbol here to prevent any collision on custom header name
-      req.headers[kRequestAcceptVersion] = req.headers['accept-version']
+      // the value is kept on the request itself, under a symbol, so that
+      // restoring it does not need to read req.headers
+      req[kRequestAcceptVersion] = req.headers['accept-version']
       req.headers['accept-version'] = undefined
     }
     fourOhFour.router.lookup(req, res)
@@ -713,7 +738,7 @@ function fastify (serverOptions) {
       return options.frameworkErrors(new FST_ERR_MAX_PARAM_LENGTH(path), request, reply)
     }
     const body = JSON.stringify({
-      error: 'Bad Request',
+      error: 'URI Too Long',
       code: 'FST_ERR_MAX_PARAM_LENGTH',
       message: `'${path}' is exceeding the max param length`,
       statusCode: 414
@@ -753,7 +778,7 @@ function fastify (serverOptions) {
   function setNotFoundHandler (opts, handler) {
     throwIfAlreadyStarted('Cannot call "setNotFoundHandler"!')
 
-    fourOhFour.setNotFoundHandler.call(this, opts, handler, avvio, router.routeHandler)
+    fourOhFour.setNotFoundHandler.call(this, opts, handler, onPreReady, router.routeHandler)
     return this
   }
 
@@ -901,6 +926,14 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
     throw new FST_ERR_QSP_NOT_FN(typeof options.routerOptions.querystringParser)
   }
 
+  if (options.ajv !== undefined) {
+    throw new FST_ERR_AJV_OPT_REMOVED()
+  }
+
+  if (options.serializerOpts !== undefined) {
+    throw new FST_ERR_SERIALIZER_OPTS_REMOVED()
+  }
+
   if (options.schemaController && options.schemaController.bucket && typeof options.schemaController.bucket !== 'function') {
     throw new FST_ERR_SCHEMA_CONTROLLER_BUCKET_OPT_NOT_FN(typeof options.schemaController.bucket)
   }
@@ -910,18 +943,6 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   const requestIdHeader = typeof options.requestIdHeader === 'string' && options.requestIdHeader.length !== 0 ? options.requestIdHeader.toLowerCase() : (options.requestIdHeader === true && 'request-id')
   const genReqId = reqIdGenFactory(requestIdHeader, options.genReqId)
   options.bodyLimit = options.bodyLimit || defaultInitOptions.bodyLimit
-
-  const ajvOptions = Object.assign({
-    customOptions: {},
-    plugins: []
-  }, options.ajv)
-
-  if (!ajvOptions.customOptions || Object.prototype.toString.call(ajvOptions.customOptions) !== '[object Object]') {
-    throw new FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_OBJ(typeof ajvOptions.customOptions)
-  }
-  if (!ajvOptions.plugins || !Array.isArray(ajvOptions.plugins)) {
-    throw new FST_ERR_AJV_CUSTOM_OPTIONS_OPT_NOT_ARR(typeof ajvOptions.plugins)
-  }
 
   const { logger, hasLogger } = createLogger(options)
 
@@ -936,7 +957,6 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   options.requestTimeout = options.requestTimeout || defaultInitOptions.requestTimeout
   options.logger = logger
   options.requestIdHeader = requestIdHeader
-  options.ajv = ajvOptions
   options.clientErrorHandler = options.clientErrorHandler || defaultClientErrorHandler
   options.allowErrorHandlerOverride = options.allowErrorHandlerOverride ?? defaultInitOptions.allowErrorHandlerOverride
 
@@ -948,6 +968,13 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   })
 
   const initialConfig = getSecuredInitialConfig(options)
+
+  // The validator coerces the boolean router options in initialConfig, where
+  // the string 'false' becomes false, while find-my-way treats any truthy
+  // value as on. Configure the router as initialConfig reports.
+  for (const key of booleanRouterOptions) {
+    options.routerOptions[key] = initialConfig.routerOptions[key]
+  }
 
   // exposeHeadRoutes have its default set from the validator
   options.exposeHeadRoutes = initialConfig.exposeHeadRoutes
@@ -1006,7 +1033,7 @@ function defaultClientErrorHandler (err, socket) {
   // Most devs do not know what to do with this error.
   // In the vast majority of cases, it's a network error and/or some
   // config issue on the load balancer side.
-  this.log.trace({ err }, `client ${errorLabel}`)
+  this[kLogController].clientError(this.log, this, err, errorLabel)
   // Copying standard node behavior
   // https://github.com/nodejs/node/blob/6ca23d7846cb47e84fd344543e394e50938540be/lib/_http_server.js#L666
 

@@ -275,7 +275,6 @@ test('http2 204 without a payload drops a content-length set by the handler', as
 
   // A client resets the stream of a 204 response that declares a length
   const client = http2.connect(`http://localhost:${fastify.server.address().port}`)
-  t.after(() => client.close())
   const headers = await new Promise((resolve, reject) => {
     const req = client.request({ ':path': '/' })
     req.on('response', resolve)
@@ -283,6 +282,7 @@ test('http2 204 without a payload drops a content-length set by the handler', as
     req.resume()
     req.end()
   })
+  client.close()
 
   t.assert.strictEqual(headers[':status'], 204)
   t.assert.strictEqual(headers['content-length'], undefined)

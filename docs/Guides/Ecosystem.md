@@ -397,6 +397,9 @@ section.
   thread pool plugin using [Piscina](https://github.com/piscinajs/piscina).
 - [`fastify-print-routes`](https://github.com/ShogunPanda/fastify-print-routes)
   A Fastify plugin that prints all available routes.
+- [`fastify-proxmint`](https://github.com/proxmint/fastify-proxmint) Fastify 5
+  plugin to read web pages from a chosen country through
+  [Proxmint](https://proxmint.com/docs/fastify) proxies.
 - [`fastify-qs`](https://github.com/vanodevium/fastify-qs) A plugin for Fastify
   that adds support for parsing URL query parameters with
   [qs](https://github.com/ljharb/qs).

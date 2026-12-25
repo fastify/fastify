@@ -538,7 +538,7 @@ test('Reply#getSerializationFunction', async t => {
 })
 
 test('Reply#serializeInput', async t => {
-  t.plan(6)
+  t.plan(8)
 
   await t.test(
     'Should throw if missed serialization function from HTTP status',
@@ -606,6 +606,82 @@ test('Reply#serializeInput', async t => {
         code: 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN',
         error: 'Internal Server Error',
         message: 'Missing serialization function. Key "3xx:application/vnd.v1+json"'
+      })
+    }
+  )
+
+  await t.test(
+    'Should keep an invalid string content type for the missing-serializer error',
+    async t => {
+      const fastify = Fastify()
+
+      t.plan(2)
+
+      fastify.get('/', {
+        schema: {
+          response: {
+            '3xx': {
+              content: {
+                'application/json': {
+                  schema: { type: 'object' }
+                }
+              }
+            }
+          }
+        }
+      }, (req, reply) => {
+        reply.serializeInput({}, '3xx', 'not a media type')
+      })
+
+      const result = await fastify.inject({
+        path: '/',
+        method: 'GET'
+      })
+
+      t.assert.strictEqual(result.statusCode, 500)
+      t.assert.deepStrictEqual(result.json(), {
+        statusCode: 500,
+        code: 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN',
+        error: 'Internal Server Error',
+        message: 'Missing serialization function. Key "3xx:not a media type"'
+      })
+    }
+  )
+
+  await t.test(
+    'Should keep a non-string content type for the missing-serializer error',
+    async t => {
+      const fastify = Fastify()
+
+      t.plan(2)
+
+      fastify.get('/', {
+        schema: {
+          response: {
+            '3xx': {
+              content: {
+                'application/json': {
+                  schema: { type: 'object' }
+                }
+              }
+            }
+          }
+        }
+      }, (req, reply) => {
+        reply.serializeInput({}, '3xx', 42)
+      })
+
+      const result = await fastify.inject({
+        path: '/',
+        method: 'GET'
+      })
+
+      t.assert.strictEqual(result.statusCode, 500)
+      t.assert.deepStrictEqual(result.json(), {
+        statusCode: 500,
+        code: 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN',
+        error: 'Internal Server Error',
+        message: 'Missing serialization function. Key "3xx:42"'
       })
     }
   )

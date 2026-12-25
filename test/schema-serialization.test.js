@@ -97,6 +97,108 @@ test('reuse parsed content type when selecting response serializer', async t => 
   t.assert.ok(ContentType.cache.get(normalizedContentType))
 })
 
+test('Match response content keys by their essence media type', async t => {
+  for (const key of ['Application/JSON', 'application/json; charset=utf-8', ' application/json ']) {
+    const fastify = Fastify()
+
+    fastify.get('/', {
+      schema: {
+        response: {
+          200: {
+            content: {
+              [key]: {
+                schema: {
+                  type: 'object',
+                  properties: {
+                    name: { type: 'string' }
+                  },
+                  additionalProperties: false
+                }
+              }
+            }
+          }
+        }
+      }
+    }, async () => ({ name: 'foo', secret: 'should-not-leak' }))
+
+    const response = await fastify.inject('/')
+    t.assert.strictEqual(response.statusCode, 200, key)
+    t.assert.deepStrictEqual(response.json(), { name: 'foo' }, key)
+    t.assert.ok(!response.body.includes('secret'), key)
+  }
+})
+
+test('duplicate case-equivalent response content schema keys are rejected', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            'application/json': { schema: { type: 'object' } },
+            'Application/JSON': { schema: { type: 'object' } }
+          }
+        }
+      }
+    }
+  }, async () => 'ok')
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE')
+    t.assert.match(err.message, /Invalid media type 'Application\/JSON' in the response schema content: same media type as 'application\/json'/)
+    return true
+  })
+})
+
+test('invalid response content schema key is rejected', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            foo: { schema: { type: 'object' } }
+          }
+        }
+      }
+    }
+  }, async () => 'ok')
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE')
+    t.assert.match(err.message, /Invalid media type 'foo' in the response schema content: expected type\/subtype/)
+    return true
+  })
+})
+
+test('response content wildcard key remains supported', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          content: {
+            ' */* ': {
+              schema: {
+                type: 'object',
+                properties: { name: { type: 'string' } },
+                additionalProperties: false
+              }
+            }
+          }
+        }
+      }
+    }
+  }, async () => ({ name: 'foo', secret: 'should-not-leak' }))
+
+  const response = await fastify.inject('/')
+  t.assert.strictEqual(response.statusCode, 200)
+  t.assert.deepStrictEqual(response.json(), { name: 'foo' })
+})
+
 test('Different content types', (t, testDone) => {
   t.plan(46)
 
@@ -1424,4 +1526,252 @@ test('error responses fall back to the default error serializer when the content
     })
     testDone()
   })
+})
+
+test('fails closed when no response schema matches the status code', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const user = { id: 1, name: 'alice', password: 'SHOULD_NOT_LEAK' }
+  const response = {
+    200: {
+      type: 'object',
+      properties: {
+        id: { type: 'integer' },
+        name: { type: 'string' }
+      }
+    }
+  }
+
+  fastify.get('/ok', { schema: { response } }, async () => user)
+  fastify.post('/created', { schema: { response } }, async (req, reply) => {
+    reply.code(201)
+    return user
+  })
+  fastify.get('/accepted', { schema: { response } }, async (req, reply) => {
+    reply.code(202)
+    return null
+  })
+
+  const ok = await fastify.inject('/ok')
+  t.assert.strictEqual(ok.statusCode, 200)
+  t.assert.deepStrictEqual(ok.json(), { id: 1, name: 'alice' })
+
+  for (const [method, url] of [['POST', '/created'], ['GET', '/accepted']]) {
+    const res = await fastify.inject({ method, url })
+    t.assert.strictEqual(res.statusCode, 500, url)
+    t.assert.strictEqual(res.json().code, 'FST_ERR_MISSING_SERIALIZATION_FN', url)
+    t.assert.ok(!res.payload.includes('SHOULD_NOT_LEAK'), url)
+  }
+})
+
+test('status codes other than 2xx, 204 and 205 do not fail closed', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const response = {
+    200: {
+      type: 'object',
+      properties: { id: { type: 'integer' } }
+    }
+  }
+
+  fastify.setErrorHandler((err, req, reply) => {
+    reply.code(err.statusCode).send({ reason: err.message })
+  })
+
+  fastify.get('/hook', {
+    schema: { response },
+    onRequest: async (req, reply) => {
+      reply.code(401).send({ reason: 'unauthorized' })
+      return reply
+    }
+  }, async () => ({ id: 1 }))
+  fastify.get('/conflict', { schema: { response } }, async (req, reply) => {
+    reply.code(409)
+    return { reason: 'taken' }
+  })
+  fastify.get('/error-handler', { schema: { response } }, async () => {
+    const err = new Error('not here')
+    err.statusCode = 404
+    throw err
+  })
+  fastify.get('/no-content', { schema: { response } }, async (req, reply) => {
+    reply.code(204)
+    return { id: 1 }
+  })
+  fastify.get('/reset-content', { schema: { response } }, async (req, reply) => {
+    reply.code(205)
+    return { id: 1 }
+  })
+
+  const expected = {
+    '/hook': [401, { reason: 'unauthorized' }],
+    '/conflict': [409, { reason: 'taken' }],
+    '/error-handler': [404, { reason: 'not here' }]
+  }
+  for (const [url, [statusCode, body]] of Object.entries(expected)) {
+    const res = await fastify.inject(url)
+    t.assert.strictEqual(res.statusCode, statusCode, url)
+    t.assert.deepStrictEqual(res.json(), body, url)
+  }
+
+  const noContent = await fastify.inject('/no-content')
+  t.assert.strictEqual(noContent.statusCode, 204)
+  t.assert.strictEqual(noContent.payload, '')
+
+  const resetContent = await fastify.inject('/reset-content')
+  t.assert.strictEqual(resetContent.statusCode, 205)
+  t.assert.strictEqual(resetContent.payload, '')
+})
+
+test('a status code class or default response schema still matches', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const user = { id: 1, name: 'alice', password: 'SHOULD_NOT_LEAK' }
+  const properties = {
+    id: { type: 'integer' },
+    name: { type: 'string' }
+  }
+
+  fastify.post('/class', {
+    schema: { response: { '2xx': { type: 'object', properties } } }
+  }, async (req, reply) => {
+    reply.code(201)
+    return user
+  })
+  fastify.post('/default', {
+    schema: { response: { 200: { type: 'object', properties }, default: { type: 'object', properties } } }
+  }, async (req, reply) => {
+    reply.code(201)
+    return user
+  })
+  // an empty default schema sends the other status codes as they are
+  fastify.get('/as-is', {
+    schema: { response: { 200: { type: 'object', properties }, default: {} } }
+  }, async (req, reply) => {
+    reply.code(202)
+    return { reason: 'queued' }
+  })
+
+  const byClass = await fastify.inject({ method: 'POST', url: '/class' })
+  t.assert.strictEqual(byClass.statusCode, 201)
+  t.assert.deepStrictEqual(byClass.json(), { id: 1, name: 'alice' })
+
+  const byDefault = await fastify.inject({ method: 'POST', url: '/default' })
+  t.assert.strictEqual(byDefault.statusCode, 201)
+  t.assert.deepStrictEqual(byDefault.json(), { id: 1, name: 'alice' })
+
+  const asIs = await fastify.inject('/as-is')
+  t.assert.strictEqual(asIs.statusCode, 202)
+  t.assert.deepStrictEqual(asIs.json(), { reason: 'queued' })
+})
+
+test('errors are serialized by the error handler when no response schema matches their status code', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const response = {
+    200: {
+      type: 'object',
+      properties: { name: { type: 'string' } }
+    }
+  }
+
+  fastify.get('/thrown', { schema: { response } }, async () => {
+    const err = new Error('not here')
+    err.statusCode = 404
+    throw err
+  })
+  fastify.get('/sent', { schema: { response } }, (req, reply) => {
+    reply.code(400).send(new Error('bad'))
+  })
+
+  const thrown = await fastify.inject('/thrown')
+  t.assert.strictEqual(thrown.statusCode, 404)
+  t.assert.deepStrictEqual(thrown.json(), { statusCode: 404, error: 'Not Found', message: 'not here' })
+
+  const sent = await fastify.inject('/sent')
+  t.assert.strictEqual(sent.statusCode, 400)
+  t.assert.deepStrictEqual(sent.json(), { statusCode: 400, error: 'Bad Request', message: 'bad' })
+})
+
+test('reply.serialize() fails closed when no response schema matches the status code', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.get('/', {
+    schema: {
+      response: {
+        200: {
+          type: 'object',
+          properties: { name: { type: 'string' } }
+        }
+      }
+    }
+  }, (req, reply) => {
+    reply.code(201)
+    t.assert.throws(
+      () => reply.serialize({ name: 'alice', password: 'SHOULD_NOT_LEAK' }),
+      { code: 'FST_ERR_MISSING_SERIALIZATION_FN' }
+    )
+    reply.code(200)
+    reply.type('application/json').send(reply.serialize({ name: 'alice', password: 'SHOULD_NOT_LEAK' }))
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { name: 'alice' })
+})
+
+test('a custom error handler that replies with an unmatched 2xx status code fails closed', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const response = {
+    200: {
+      type: 'object',
+      properties: { id: { type: 'integer' } }
+    }
+  }
+
+  // e.g. a graceful-degradation handler that turns an upstream failure into
+  // a "202 Accepted, retry later" reply
+  fastify.setErrorHandler((err, req, reply) => {
+    reply.code(202).send({ queued: true, reason: err.message })
+  })
+
+  fastify.get('/', { schema: { response } }, async () => {
+    throw new Error('upstream down')
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 500)
+  t.assert.strictEqual(res.json().code, 'FST_ERR_MISSING_SERIALIZATION_FN')
+  t.assert.ok(!res.payload.includes('upstream down'))
+})
+
+test('a custom error handler that replies with a declared 2xx status code is serialized with its schema', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const response = {
+    200: {
+      type: 'object',
+      properties: { id: { type: 'integer' } }
+    }
+  }
+
+  fastify.setErrorHandler((err, req, reply) => {
+    reply.code(200).send({ id: 0, reason: err.message })
+  })
+
+  fastify.get('/', { schema: { response } }, async () => {
+    throw new Error('upstream down')
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { id: 0 })
 })

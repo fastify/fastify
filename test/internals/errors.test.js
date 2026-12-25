@@ -5,7 +5,7 @@ const errors = require('../../lib/errors')
 const { readFileSync } = require('node:fs')
 const { resolve } = require('node:path')
 
-const expectedErrors = 96
+const expectedErrors = 98
 
 test(`should expose ${expectedErrors} errors`, t => {
   t.plan(1)
@@ -56,6 +56,16 @@ test('FST_ERR_QSP_NOT_FN', t => {
   t.assert.strictEqual(error.name, 'FastifyError')
   t.assert.strictEqual(error.code, 'FST_ERR_QSP_NOT_FN')
   t.assert.strictEqual(error.message, "querystringParser option should be a function, instead got '%s'")
+  t.assert.strictEqual(error.statusCode, 500)
+  t.assert.ok(error instanceof TypeError)
+})
+
+test('FST_ERR_OPTION_NOT_FN', t => {
+  t.plan(5)
+  const error = new errors.FST_ERR_OPTION_NOT_FN()
+  t.assert.strictEqual(error.name, 'FastifyError')
+  t.assert.strictEqual(error.code, 'FST_ERR_OPTION_NOT_FN')
+  t.assert.strictEqual(error.message, "%s option should be a function, instead got '%s'")
   t.assert.strictEqual(error.statusCode, 500)
   t.assert.ok(error instanceof TypeError)
 })
@@ -571,6 +581,16 @@ test('FST_ERR_SCH_CONTENT_MISSING_SCHEMA', t => {
   t.assert.strictEqual(error.name, 'FastifyError')
   t.assert.strictEqual(error.code, 'FST_ERR_SCH_CONTENT_MISSING_SCHEMA')
   t.assert.strictEqual(error.message, "Schema is missing for the content type '%s'")
+  t.assert.strictEqual(error.statusCode, 500)
+  t.assert.ok(error instanceof Error)
+})
+
+test('FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE', t => {
+  t.plan(5)
+  const error = new errors.FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE()
+  t.assert.strictEqual(error.name, 'FastifyError')
+  t.assert.strictEqual(error.code, 'FST_ERR_SCH_CONTENT_INVALID_MEDIA_TYPE')
+  t.assert.strictEqual(error.message, "Invalid media type '%s' in the body schema content: %s")
   t.assert.strictEqual(error.statusCode, 500)
   t.assert.ok(error instanceof Error)
 })

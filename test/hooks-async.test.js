@@ -760,14 +760,14 @@ describe('Should log a warning if is an async function with `done`', () => {
   test('2 arguments', t => {
     const fastify = Fastify()
 
-    try {
+    t.assert.throws(() => {
       fastify.addHook('onRequestAbort', async (req, done) => {
         t.assert.fail('should have not be called')
       })
-    } catch (e) {
-      t.assert.strictEqual(e.code, 'FST_ERR_HOOK_INVALID_ASYNC_HANDLER')
-      t.assert.strictEqual(e.message, 'Async function has too many arguments. Async hooks should not use the \'done\' argument.')
-    }
+    }, {
+      code: 'FST_ERR_HOOK_INVALID_ASYNC_HANDLER',
+      message: 'Async function has too many arguments. Async hooks should not use the \'done\' argument.'
+    })
   })
 
   test('3 arguments', t => {
@@ -1078,6 +1078,17 @@ test('Register an async onRequestAbort hook without arguments', (t) => {
 
   t.assert.doesNotThrow(() => fastify.addHook('onRequestAbort', async () => {}))
   t.assert.doesNotThrow(() => fastify.get('/', { onRequestAbort: [async () => {}] }, async () => ({ hello: 'world' })))
+})
+
+test('Register an async onRequestAbort hook with more than one argument should fail', (t) => {
+  const fastify = Fastify()
+
+  const error = {
+    code: 'FST_ERR_HOOK_INVALID_ASYNC_HANDLER',
+    message: 'Async function has too many arguments. Async hooks should not use the \'done\' argument.'
+  }
+  t.assert.throws(() => fastify.addHook('onRequestAbort', async (req, done, extra) => {}), error)
+  t.assert.throws(() => fastify.get('/', { onRequestAbort: [async (req, done, extra) => {}] }, async () => ({ hello: 'world' })), error)
 })
 
 test('Register an hook (onRequestAbort) as route option should fail if mixing async and callback style', (t) => {

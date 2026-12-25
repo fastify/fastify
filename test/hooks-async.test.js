@@ -756,6 +756,14 @@ test('preHandler respond with a stream', (t, testDone) => {
   })
 })
 
+test('onRequestAbort async hook should accept zero arguments', t => {
+  const fastify = Fastify()
+
+  t.assert.doesNotThrow(() => {
+    fastify.addHook('onRequestAbort', async () => {})
+  })
+})
+
 describe('Should log a warning if is an async function with `done`', () => {
   test('2 arguments', t => {
     const fastify = Fastify()
@@ -1095,4 +1103,22 @@ test('Register an hook (onRequestAbort) as route option should fail if mixing as
     t.assert.strictEqual(e.code, 'FST_ERR_HOOK_INVALID_ASYNC_HANDLER')
     t.assert.strictEqual(e.message, 'Async function has too many arguments. Async hooks should not use the \'done\' argument.')
   }
+})
+
+test('Register an hook (onRequestAbort) as route option should accept async handler without arguments', t => {
+  const fastify = Fastify()
+
+  t.assert.doesNotThrow(() => {
+    fastify.get(
+      '/',
+      {
+        onRequestAbort: [
+          async () => {}
+        ]
+      },
+      async (request, reply) => {
+        return { hello: 'world' }
+      }
+    )
+  })
 })

@@ -581,6 +581,10 @@ fastify.addHook('preClose', async () => {
 })
 ```
 
+See the [Plugins Guide](../Guides/Plugins-Guide.md#preclose-flag) for an
+example of using `preClose` to stop a plugin from starting new background
+work during shutdown.
+
 ### onRoute
 <a id="on-route"></a>
 

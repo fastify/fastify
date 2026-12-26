@@ -401,3 +401,52 @@ test('Should not mutate the options object outside Fastify', async t => {
     t.assert.fail(error.message)
   }
 })
+
+test('deepFreezeObject() should not throw on a circular reference', t => {
+  t.plan(4)
+
+  const object = { string: 'string' }
+  object.self = object
+  object.nested = { parent: object }
+
+  const frozenObject = deepFreezeObject(object)
+
+  t.assert.strictEqual(Object.isFrozen(frozenObject), true)
+  t.assert.strictEqual(Object.isFrozen(frozenObject.nested), true)
+  // The cycle is preserved: rfdc is configured with `circles: true`, so the
+  // clone handed to deepFreezeObject can legitimately contain one.
+  t.assert.strictEqual(frozenObject.self, frozenObject)
+  t.assert.strictEqual(frozenObject.nested.parent, frozenObject)
+})
+
+test('Fastify should accept an option value that holds a circular reference', t => {
+  t.plan(2)
+
+  // A custom router constraint is validated as an open object, so any shape
+  // the user keeps on it reaches the initial config deep freeze.
+  const constraint = {
+    name: 'tenant',
+    storage () {
+      const store = {}
+      return {
+        get: (key) => store[key] || null,
+        set: (key, value) => { store[key] = value },
+        del: (key) => { delete store[key] },
+        empty: () => { for (const key of Object.keys(store)) delete store[key] }
+      }
+    },
+    validate (value) {
+      if (typeof value !== 'string') throw new Error('tenant must be a string')
+    },
+    deriveConstraint (req) {
+      return req.headers['x-tenant']
+    }
+  }
+  constraint.owner = constraint
+
+  const fastify = Fastify({ routerOptions: { constraints: { tenant: constraint } } })
+  t.after(() => fastify.close())
+
+  t.assert.ok(fastify.initialConfig)
+  t.assert.strictEqual(Object.isFrozen(fastify.initialConfig), true)
+})

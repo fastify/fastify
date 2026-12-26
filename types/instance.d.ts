@@ -705,6 +705,9 @@ export interface FastifyInstance<
   initialConfig: Readonly<{
     connectionTimeout?: number,
     keepAliveTimeout?: number,
+    maxRequestsPerSocket?: number,
+    requestTimeout?: number,
+    handlerTimeout?: number,
     forceCloseConnections?: boolean,
     bodyLimit?: number,
     caseSensitive?: boolean,
@@ -720,6 +723,7 @@ export interface FastifyInstance<
     requestIdHeader?: string | false,
     http2SessionTimeout?: number,
     useSemicolonDelimiter?: boolean,
+    exposeHeadRoutes?: boolean,
     routerOptions?: FastifyRouterOptions<RawServer>
   }>
 }

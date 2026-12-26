@@ -327,6 +327,9 @@ server.setChildLoggerFactory(server.childLoggerFactory)
 type InitialConfig = Readonly<{
   connectionTimeout?: number,
   keepAliveTimeout?: number,
+  maxRequestsPerSocket?: number,
+  requestTimeout?: number,
+  handlerTimeout?: number,
   bodyLimit?: number,
   caseSensitive?: boolean,
   allowUnsafeRegex?: boolean,
@@ -342,10 +345,21 @@ type InitialConfig = Readonly<{
   requestIdHeader?: string | false,
   http2SessionTimeout?: number,
   useSemicolonDelimiter?: boolean,
+  exposeHeadRoutes?: boolean,
   routerOptions?: FastifyRouterOptions<RawServerDefault>
 }>
 
 expect(fastify().initialConfig).type.toBe<InitialConfig>()
+
+// Asserted directly rather than only through the InitialConfig mirror above:
+// these are always present on the object the server builds, so a property
+// dropped from the declaration has to fail here even if the mirror is changed
+// to match it.
+expect(fastify().initialConfig.connectionTimeout).type.toBe<number | undefined>()
+expect(fastify().initialConfig.maxRequestsPerSocket).type.toBe<number | undefined>()
+expect(fastify().initialConfig.requestTimeout).type.toBe<number | undefined>()
+expect(fastify().initialConfig.handlerTimeout).type.toBe<number | undefined>()
+expect(fastify().initialConfig.exposeHeadRoutes).type.toBe<boolean | undefined>()
 
 // TODO: we accept wider types than find-my-way and it cannot be assign to a restricted types
 // expect<FastifyRouterOptions<RawServerDefault>>().type.toBeAssignableTo<

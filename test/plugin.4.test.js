@@ -503,3 +503,53 @@ test('registering named plugin with mixed style should throw', async t => {
     t.assert.strictEqual(error.message, 'The error-plugin plugin being registered mixes async and callback styles. Async plugin should not mix async and callback style.')
   }
 })
+
+test('plugin metadata - version range of the release a candidate is for', (t, testDone) => {
+  t.plan(1)
+  const fastify = Fastify()
+  Object.defineProperty(fastify, 'version', {
+    value: '99.0.0-rc.1'
+  })
+
+  plugin[Symbol.for('skip-override')] = true
+  plugin[Symbol.for('plugin-meta')] = {
+    name: 'plugin',
+    fastify: '^99.0.0'
+  }
+
+  fastify.register(plugin)
+
+  fastify.ready((err) => {
+    t.assert.ifError(err)
+    testDone()
+  })
+
+  function plugin (instance, opts, done) {
+    done()
+  }
+})
+
+test('plugin metadata - wildcard version range during a release candidate phase', (t, testDone) => {
+  t.plan(1)
+  const fastify = Fastify()
+  Object.defineProperty(fastify, 'version', {
+    value: '99.0.0-rc.1'
+  })
+
+  plugin[Symbol.for('skip-override')] = true
+  plugin[Symbol.for('plugin-meta')] = {
+    name: 'plugin',
+    fastify: '*'
+  }
+
+  fastify.register(plugin)
+
+  fastify.ready((err) => {
+    t.assert.ifError(err)
+    testDone()
+  })
+
+  function plugin (instance, opts, done) {
+    done()
+  }
+})

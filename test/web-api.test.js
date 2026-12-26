@@ -430,6 +430,10 @@ test('WebStream failure after headers sent runs onResponse without onRequestAbor
 test('Node stream client abort runs onRequestAbort', async (t) => {
   const fastify = Fastify()
   const calls = []
+  let resolveAbort
+  const abortCalled = new Promise((resolve) => {
+    resolveAbort = resolve
+  })
 
   fastify.addHook('onResponse', async () => {
     calls.push('onResponse')
@@ -437,6 +441,7 @@ test('Node stream client abort runs onRequestAbort', async (t) => {
   fastify.addHook('onRequestAbort', (request, done) => {
     calls.push('onRequestAbort')
     done()
+    resolveAbort()
   })
   fastify.get('/', function (request, reply) {
     const stream = new Readable({
@@ -459,7 +464,7 @@ test('Node stream client abort runs onRequestAbort', async (t) => {
       })
     })
   })
-  await sleep(50)
+  await Promise.race([abortCalled, sleep(1000)])
 
   t.assert.deepStrictEqual(calls, ['onRequestAbort'])
 })

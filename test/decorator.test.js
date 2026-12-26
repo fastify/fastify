@@ -1357,3 +1357,44 @@ test('getDecorator should bind the function returned by a getter once', async t 
   t.assert.strictEqual(fastify.getDecorator('method')(), fastify)
   t.assert.strictEqual(calls, 1)
 })
+
+// `constructor` is deliberately not in this list: it is an own property of
+// every `.prototype` object rather than something inherited from
+// `Object.prototype`, so it is a separate question from this one.
+for (const name of ['toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable']) {
+  test(`hasDecorator does not report the inherited '${name}' as a decorator`, t => {
+    t.plan(3)
+    const fastify = Fastify()
+    t.after(() => fastify.close())
+
+    t.assert.strictEqual(fastify.hasDecorator(name), false)
+    t.assert.strictEqual(fastify.hasRequestDecorator(name), false)
+    t.assert.strictEqual(fastify.hasReplyDecorator(name), false)
+  })
+
+  test(`getDecorator throws FST_ERR_DEC_UNDECLARED for the inherited '${name}'`, t => {
+    t.plan(1)
+    const fastify = Fastify()
+    t.after(() => fastify.close())
+
+    t.assert.throws(
+      () => fastify.getDecorator(name),
+      { code: 'FST_ERR_DEC_UNDECLARED' }
+    )
+  })
+}
+
+test('an inherited name is not accepted as a decorator dependency', t => {
+  t.plan(2)
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  t.assert.throws(
+    () => fastify.decorate('withDep', 'value', ['toString']),
+    { code: 'FST_ERR_DEC_MISSING_DEPENDENCY' }
+  )
+
+  // and still resolves once something really is decorated under that name
+  fastify.decorate('toString', () => 'mine')
+  t.assert.doesNotThrow(() => fastify.decorate('withDep', 'value', ['toString']))
+})

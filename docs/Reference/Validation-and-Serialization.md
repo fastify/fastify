@@ -1031,6 +1031,11 @@ with the following payload:
 }
 ```
 
+A complete runnable example, with body and querystring validation, a response
+schema that strips unlisted fields, and `fastify.inject()` tests for the valid
+request and the 400 responses, is in
+[`examples/validation-and-serialization.js`](https://github.com/fastify/fastify/blob/main/examples/validation-and-serialization.js).
+
 > ⚠ Security Consideration: By default, validation error details from the schema
 > are included in the response payload. If your organization requires sanitizing
 > or customizing these error messages (e.g., to avoid exposing internal schema

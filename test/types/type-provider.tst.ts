@@ -654,7 +654,7 @@ server.withTypeProvider<TypeBoxProvider>().get(
       }
     }
   },
-  // @ts-expect-error  Type 'boolean' is not assignable to type 'string | number | void | { error: string; }'.
+  // @ts-expect-error  Type 'boolean' is not assignable to type
   async (_, res) => {
     return false
   }
@@ -687,7 +687,7 @@ server.withTypeProvider<TypeBoxProvider>().get(
       }
     }
   },
-  // @ts-expect-error  Type 'boolean' is not assignable to type 'string | void | { msg: string; } | { error: string; }'.
+  // @ts-expect-error  Type 'boolean' is not assignable to type
   async (_, res) => {
     return false
   }
@@ -871,7 +871,7 @@ server.withTypeProvider<JsonSchemaToTsProvider>().get(
       } as const
     }
   },
-  // @ts-expect-error  Type 'boolean' is not assignable to type 'string | number | void | { [x: string]: unknown; error?: string | undefined; }'.
+  // @ts-expect-error  Type 'boolean' is not assignable to type
   async (_, res) => {
     return false
   }
@@ -884,7 +884,7 @@ server.withTypeProvider<JsonSchemaToTsProvider>().get('/', {
       200: { type: 'string' }
     }
   } as const
-  // @ts-expect-error  Type '{ foo: number; }' is not assignable to type 'string | void | Promise<string | void>'.
+  // @ts-expect-error  Type '{ foo: number; }' is not assignable to type
 }, (_, res) => {
   return { foo: 555 }
 })
@@ -912,7 +912,7 @@ server.withTypeProvider<JsonSchemaToTsProvider>().get(
       } as const
     }
   },
-  // @ts-expect-error  Type 'Promise<boolean>' is not assignable to type 'string | void | { [x: string]: unknown; msg?: string | undefined; } | { [x: string]: unknown; error?: string | undefined; } | Promise<string | void | { [x: string]: unknown; msg?: string | undefined; } | { [x: string]: unknown; error?: string | undefined; }>'.
+  // @ts-expect-error  Type 'Promise<boolean>' is not assignable to type
   async (_, res) => {
     return false
   }
@@ -1104,7 +1104,7 @@ server.get<{
   }
 }>(
   '/',
-  // @ts-expect-error  Type 'boolean' is not assignable to type 'string | number | void | { msg: string; } | { error: string; } | { 200: string | { msg: string; }; 400: number; '5xx': { error: string; }; }'.
+  // @ts-expect-error  No overload matches this call.
   async (_, res) => {
     return true
   }

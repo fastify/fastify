@@ -525,6 +525,85 @@ test('Warning against improper content-type - regexp', async t => {
     t.assert.deepStrictEqual(spyData.calls, [{ arguments: ['application\\/json'], result: true }])
     t.assert.deepEqual(spyData.callCount(), 1)
   })
+
+  await t.test('improper regex - optional semicolon does not anchor', async (t) => {
+    t.plan(2)
+    const spyData = spyWarning(FSTSEC001)
+    t.after(spyData.restore)
+    const fastify = Fastify()
+
+    fastify.removeAllContentTypeParsers()
+
+    fastify.addContentTypeParser(/application\/json;?/, function (request, body, done) {
+      done(null, body)
+    })
+    fastify.addContentTypeParser(/\+json;?/, function (request, body, done) {
+      done(null, body)
+    })
+
+    t.assert.deepStrictEqual(spyData.calls, [
+      { arguments: ['application\\/json;?'], result: true },
+      { arguments: ['\\+json;?'], result: true }
+    ])
+    t.assert.strictEqual(spyData.callCount(), 2)
+  })
+
+  await t.test('improper regex - alternative without ^', async (t) => {
+    const sources = [
+      /^text\/plain|application\/json/,
+      /^text\/plain|^application\/json|\+json/,
+      /^text\/plain|/
+    ]
+    t.plan(sources.length + 1)
+    const spyData = spyWarning(FSTSEC001)
+    t.after(spyData.restore)
+    const fastify = Fastify()
+
+    fastify.removeAllContentTypeParsers()
+
+    for (const regexp of sources) {
+      fastify.addContentTypeParser(regexp, function (request, body, done) {
+        done(null, body)
+      })
+    }
+
+    for (const [i, regexp] of sources.entries()) {
+      t.assert.deepStrictEqual(spyData.calls[i].arguments, [regexp.source])
+    }
+    t.assert.strictEqual(spyData.callCount(), sources.length)
+  })
+
+  await t.test('anchored regex', async (t) => {
+    t.plan(1)
+    const spyData = spyWarning(FSTSEC001)
+    t.after(spyData.restore)
+    const fastify = Fastify()
+
+    fastify.removeAllContentTypeParsers()
+
+    fastify.addContentTypeParser(/^application\/json;?/, function (request, body, done) {
+      done(null, body)
+    })
+    fastify.addContentTypeParser(/^application\/([\w-]+)\+json/, function (request, body, done) {
+      done(null, body)
+    })
+    // every top-level alternative is anchored; a `|` inside a group, a
+    // character class or after an escape is not top-level
+    fastify.addContentTypeParser(/^text\/plain|^application\/json/, function (request, body, done) {
+      done(null, body)
+    })
+    fastify.addContentTypeParser(/^application\/(json|xml)/, function (request, body, done) {
+      done(null, body)
+    })
+    fastify.addContentTypeParser(/^image\/[|a-z\]]+/, function (request, body, done) {
+      done(null, body)
+    })
+    fastify.addContentTypeParser(/^text\/x\|y/, function (request, body, done) {
+      done(null, body)
+    })
+
+    t.assert.strictEqual(spyData.callCount(), 0)
+  })
 })
 
 test('content-type match parameters - string 1', async t => {

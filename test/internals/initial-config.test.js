@@ -401,3 +401,11 @@ test('Should not mutate the options object outside Fastify', async t => {
     t.assert.fail(error.message)
   }
 })
+
+test('allowErrorHandlerOverride is accepted and kept by option validation', t => {
+  const validate = require('../../lib/config-validator')
+  const opts = { allowErrorHandlerOverride: true }
+
+  t.assert.strictEqual(validate(opts), true)
+  t.assert.strictEqual(opts.allowErrorHandlerOverride, true)
+})

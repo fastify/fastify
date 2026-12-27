@@ -58,7 +58,7 @@ const schema = {
       oneOf: [
         {
           type: 'string',
-          pattern: 'idle'
+          const: 'idle'
         },
         {
           type: 'boolean'

@@ -963,6 +963,11 @@ evicted and a later one is returned.
 This heavily depends of the `schema#responses` attached to the route, or
 the serialization functions compiled by using `compileSerializationSchema`.
 
+When a status code is declared with a `content` map, its serialization
+functions are stored per content type, so the `contentType` argument is
+required to reach one. Passing the status code on its own returns
+`undefined`.
+
 ```js
 const serialize = reply
                   .getSerializationFunction({
@@ -1108,6 +1113,10 @@ or HTTP status code. If both are provided the `httpStatus` will take precedence.
 
 If there is not a serialization function for a given `schema` a new serialization
 function will be compiled, forwarding the `httpStatus` and `contentType` if provided.
+
+When a status code is declared with a `content` map, the `contentType`
+argument is required as well. Passing the status code on its own throws
+`FST_ERR_MISSING_SERIALIZATION_FN`.
 
 ```js
 reply

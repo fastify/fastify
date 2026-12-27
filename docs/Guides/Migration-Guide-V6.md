@@ -56,3 +56,25 @@ fastify.post('/', {
 
 See [Validation and Serialization](../Reference/Validation-and-Serialization.md)
 for details.
+
+### Request schemas set to `undefined` fail at startup
+
+A route schema key for the request (`body`, `querystring` or `query`, `params`,
+`headers`) that is present but set to `undefined` now fails when the route is
+compiled, with
+[`FST_ERR_SCH_VALIDATION_BUILD`](../Reference/Errors.md#fst_err_sch_validation_build).
+In v5 it emitted the `FSTWRN001` warning and registered the route without
+validating that part of the request, which usually hid a typo or a missing
+export. `FSTWRN001` is removed.
+
+To migrate, remove the key, or set it to the schema it should use:
+
+```js
+// v5: warns, and the body is not validated
+// v6: fastify.ready() rejects with FST_ERR_SCH_VALIDATION_BUILD
+fastify.post('/users', {
+  schema: { body: schemas.createUser } // undefined: the export is `CreateUser`
+}, handler)
+```
+
+A `null` schema already failed with the same error.

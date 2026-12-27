@@ -2,12 +2,10 @@
 
 const { test } = require('node:test')
 const fp = require('fastify-plugin')
-const { spyWarning } = require('process-warning')
 const Fastify = require('..')
 const deepClone = require('rfdc')({ circles: true, proto: false })
 const Ajv = require('ajv')
 const { kSchemaController } = require('../lib/symbols.js')
-const { FSTWRN001 } = require('../lib/warnings')
 const { waitForCb } = require('./helper')
 
 const echoParams = (req, reply) => { reply.send(req.params) }
@@ -319,156 +317,44 @@ test('Should not change the input schemas', (t, testDone) => {
   })
 })
 
-test('Should emit warning if the schema headers is undefined', (t, testDone) => {
-  t.plan(4)
-  const spyData = spyWarning(FSTWRN001)
-  t.after(spyData.restore)
+for (const httpPart of ['headers', 'body', 'querystring', 'query', 'params']) {
+  test(`Should fail at startup if the ${httpPart} schema is undefined`, async (t) => {
+    t.plan(4)
+    const fastify = Fastify()
 
+    let handlerExecuted = false
+    fastify.post('/:id', {
+      handler: (req, reply) => { handlerExecuted = true; reply.send({}) },
+      schema: {
+        [httpPart]: undefined
+      }
+    })
+
+    await t.assert.rejects(fastify.ready(), (err) => {
+      t.assert.strictEqual(err.code, 'FST_ERR_SCH_VALIDATION_BUILD')
+      t.assert.strictEqual(
+        err.message,
+        `Failed building the validation schema for POST: /:id, due to error the ${httpPart} schema is undefined. Remove the ${httpPart} key or set it to a schema.`
+      )
+      return true
+    })
+    t.assert.strictEqual(handlerExecuted, false)
+  })
+}
+
+test('Should not fail for a schema without the request schema keys', async (t) => {
+  t.plan(1)
   const fastify = Fastify()
 
   fastify.post('/:id', {
     handler: echoParams,
     schema: {
-      headers: undefined
+      response: { 200: { type: 'object', properties: { id: { type: 'string' } } } }
     }
   })
 
-  fastify.inject({
-    method: 'POST',
-    url: '/123'
-  }, (error, res) => {
-    t.assert.ifError(error)
-    t.assert.strictEqual(res.statusCode, 200)
-    t.assert.deepStrictEqual(spyData.calls, [{ arguments: ['headers', 'POST', '/:id'], result: true }])
-    t.assert.strictEqual(spyData.callCount(), 1)
-    testDone()
-  })
-})
-
-test('Should emit warning if the schema body is undefined', (t, testDone) => {
-  t.plan(4)
-  const spyData = spyWarning(FSTWRN001)
-  t.after(spyData.restore)
-
-  const fastify = Fastify()
-
-  fastify.post('/:id', {
-    handler: echoParams,
-    schema: {
-      body: undefined
-    }
-  })
-
-  fastify.inject({
-    method: 'POST',
-    url: '/123'
-  }, (error, res) => {
-    t.assert.ifError(error)
-    t.assert.strictEqual(res.statusCode, 200)
-    t.assert.deepStrictEqual(spyData.calls, [{ arguments: ['body', 'POST', '/:id'], result: true }])
-    t.assert.strictEqual(spyData.callCount(), 1)
-    testDone()
-  })
-})
-
-test('Should emit warning if the schema query is undefined', (t, testDone) => {
-  t.plan(4)
-  const spyData = spyWarning(FSTWRN001)
-  t.after(spyData.restore)
-
-  const fastify = Fastify()
-
-  fastify.post('/:id', {
-    handler: echoParams,
-    schema: {
-      querystring: undefined
-    }
-  })
-
-  fastify.inject({
-    method: 'POST',
-    url: '/123'
-  }, (error, res) => {
-    t.assert.ifError(error)
-    t.assert.strictEqual(res.statusCode, 200)
-    t.assert.deepStrictEqual(spyData.calls, [{ arguments: ['querystring', 'POST', '/:id'], result: true }])
-    t.assert.strictEqual(spyData.callCount(), 1)
-    testDone()
-  })
-})
-
-test('Should emit warning if the schema params is undefined', (t, testDone) => {
-  t.plan(4)
-  const spyData = spyWarning(FSTWRN001)
-  t.after(spyData.restore)
-
-  const fastify = Fastify()
-
-  fastify.post('/:id', {
-    handler: echoParams,
-    schema: {
-      params: undefined
-    }
-  })
-
-  fastify.inject({
-    method: 'POST',
-    url: '/123'
-  }, (error, res) => {
-    t.assert.ifError(error)
-    t.assert.strictEqual(res.statusCode, 200)
-    t.assert.deepStrictEqual(spyData.calls, [{ arguments: ['params', 'POST', '/:id'], result: true }])
-    t.assert.strictEqual(spyData.callCount(), 1)
-    testDone()
-  })
-})
-
-test('Should emit a warning for every route with undefined schema', (t, testDone) => {
-  t.plan(9)
-  const spyData = spyWarning(FSTWRN001)
-  t.after(spyData.restore)
-
-  const fastify = Fastify()
-
-  fastify.get('/undefinedParams/:id', {
-    handler: echoParams,
-    schema: {
-      params: undefined
-    }
-  })
-
-  fastify.get('/undefinedBody/:id', {
-    handler: echoParams,
-    schema: {
-      body: undefined
-    }
-  })
-
-  fastify.inject({
-    method: 'GET',
-    url: '/undefinedParams/123'
-  }, (error, res) => {
-    t.assert.ifError(error)
-    t.assert.strictEqual(res.statusCode, 200)
-  })
-
-  fastify.inject({
-    method: 'GET',
-    url: '/undefinedBody/123'
-  }, (error, res) => {
-    t.assert.ifError(error)
-    t.assert.strictEqual(res.statusCode, 200)
-    // fastify.inject run in series
-    // last callback receive all warnings at once
-    // GET /undefinedParams/123
-    t.assert.deepStrictEqual(spyData.calls[0], { arguments: ['params', 'GET', '/undefinedParams/:id'], result: true })
-    t.assert.deepStrictEqual(spyData.calls[1], { arguments: ['params', 'HEAD', '/undefinedParams/:id'], result: true })
-    // GET /undefinedBody/123
-    t.assert.deepStrictEqual(spyData.calls[2], { arguments: ['body', 'GET', '/undefinedBody/:id'], result: true })
-    t.assert.deepStrictEqual(spyData.calls[3], { arguments: ['body', 'HEAD', '/undefinedBody/:id'], result: true })
-    t.assert.strictEqual(spyData.callCount(), 4)
-    testDone()
-  })
+  const res = await fastify.inject({ method: 'POST', url: '/123' })
+  t.assert.strictEqual(res.statusCode, 200)
 })
 
 test('Default validator compiler is initialized for a route whose only schema is false', async (t) => {
@@ -560,30 +446,26 @@ test('Custom validator compiler receives the literal boolean false schema', asyn
   t.assert.strictEqual(received[0].httpPart, 'body')
 })
 
-test('FSTWRN001 is emitted only for explicitly undefined schemas, not boolean false', async (t) => {
-  t.plan(4)
-  const spyData = spyWarning(FSTWRN001)
-  t.after(spyData.restore)
+test('A boolean false schema is compiled, while an undefined schema fails', async (t) => {
+  t.plan(3)
 
   const fastify = Fastify({ exposeHeadRoutes: false })
-
   fastify.post('/false-body', {
     handler: async () => ({ ok: true }),
     schema: { body: false }
   })
-  fastify.post('/undefined-body', {
+  const r1 = await fastify.inject({ method: 'POST', url: '/false-body', payload: {} })
+  t.assert.strictEqual(r1.statusCode, 400)
+
+  const other = Fastify({ exposeHeadRoutes: false })
+  other.post('/undefined-body', {
     handler: async () => ({ ok: true }),
     schema: { body: undefined }
   })
-
-  await fastify.ready()
-  t.assert.strictEqual(spyData.callCount(), 1)
-  t.assert.deepStrictEqual(spyData.calls[0], { arguments: ['body', 'POST', '/undefined-body'], result: true })
-
-  const r1 = await fastify.inject({ method: 'POST', url: '/false-body', payload: {} })
-  t.assert.strictEqual(r1.statusCode, 400)
-  const r2 = await fastify.inject({ method: 'POST', url: '/undefined-body', payload: {} })
-  t.assert.strictEqual(r2.statusCode, 200)
+  await t.assert.rejects(other.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_VALIDATION_BUILD')
+    return true
+  })
 })
 
 test('Invalid null schema fails closed during schema compilation', async (t) => {

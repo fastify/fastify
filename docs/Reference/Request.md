@@ -285,7 +285,9 @@ re-routing.
 ##### .mediaType
 
 The media type extracted from `Content-Type` header. When `Content-Type` header
-is missing, it will return `undefined`.
+is missing, it will return `undefined`. Once the request body has been parsed,
+it is the media type the body was parsed with, even if a later hook changes the
+`Content-Type` header.
 
 ##### .signal
 

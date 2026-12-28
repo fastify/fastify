@@ -1231,3 +1231,74 @@ test('handlerTimeout keeps FST_ERR_SEND_INSIDE_ONERR when the client aborted the
   const err = await sendResult
   t.assert.strictEqual(err?.code, 'FST_ERR_SEND_INSIDE_ONERR')
 })
+
+// --- A fully read request body is not a client disconnect ---
+
+test('a fully read request body does not disarm the handler timeout', async t => {
+  t.plan(3)
+  const fastify = Fastify()
+  let signalAt30ms
+
+  fastify.post('/', { handlerTimeout: 100 }, async (request) => {
+    await sleep(30)
+    signalAt30ms = request.signal.aborted
+    await sleep(300)
+    return 'handler finished'
+  })
+
+  await fastify.listen({ port: 0 })
+  t.after(() => fastify.close())
+
+  const raw = await new Promise((resolve, reject) => {
+    let data = ''
+    const client = net.connect(fastify.server.address().port, () => {
+      client.write(
+        'POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n' +
+        'Content-Length: 15\r\nConnection: close\r\n\r\n{"padding":"x"}'
+      )
+    })
+    client.setEncoding('utf8')
+    client.on('data', (chunk) => { data += chunk })
+    client.on('end', () => resolve(data))
+    client.on('error', reject)
+  })
+
+  t.assert.match(raw, /^HTTP\/1\.1 503/)
+  t.assert.match(raw, /FST_ERR_HANDLER_TIMEOUT/)
+  t.assert.strictEqual(signalAt30ms, false)
+})
+
+test('client disconnect after the body was read aborts request.signal', async t => {
+  t.plan(1)
+  const fastify = Fastify()
+  let signalAborted = false
+
+  fastify.post('/', { handlerTimeout: 5000 }, async (request) => {
+    await new Promise((resolve) => {
+      request.signal.addEventListener('abort', () => {
+        signalAborted = true
+        resolve()
+      })
+    })
+    return 'should not reach'
+  })
+
+  await fastify.listen({ port: 0 })
+  t.after(() => fastify.close())
+
+  await new Promise((resolve) => {
+    const client = net.connect(fastify.server.address().port, () => {
+      client.write(
+        'POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n' +
+        'Content-Length: 15\r\n\r\n{"padding":"x"}'
+      )
+      setTimeout(() => {
+        client.destroy()
+        // Give the server time to process the close event
+        setTimeout(resolve, 100)
+      }, 50)
+    })
+  })
+
+  t.assert.strictEqual(signalAborted, true)
+})

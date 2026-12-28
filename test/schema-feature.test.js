@@ -603,6 +603,40 @@ test('Invalid null schema fails closed during schema compilation', async (t) => 
   t.assert.strictEqual(handlerExecuted, false)
 })
 
+test('Invalid null response schema fails closed during schema compilation', async (t) => {
+  t.plan(3)
+  const fastify = Fastify({ exposeHeadRoutes: false })
+
+  let handlerExecuted = false
+  fastify.post('/null-response', {
+    handler: async () => { handlerExecuted = true; return { ok: true } },
+    schema: { response: { 200: null } }
+  })
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_SERIALIZATION_BUILD')
+    return true
+  })
+  t.assert.strictEqual(handlerExecuted, false)
+})
+
+test('Invalid undefined response schema fails closed during schema compilation', async (t) => {
+  t.plan(3)
+  const fastify = Fastify({ exposeHeadRoutes: false })
+
+  let handlerExecuted = false
+  fastify.post('/undefined-response', {
+    handler: async () => { handlerExecuted = true; return { ok: true } },
+    schema: { response: { 200: undefined } }
+  })
+
+  await t.assert.rejects(fastify.ready(), (err) => {
+    t.assert.strictEqual(err.code, 'FST_ERR_SCH_SERIALIZATION_BUILD')
+    return true
+  })
+  t.assert.strictEqual(handlerExecuted, false)
+})
+
 test('Boolean false request schema via the query alias rejects every request', async (t) => {
   const fastify = Fastify()
   let handlerExecuted = false

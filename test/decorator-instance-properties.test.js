@@ -110,3 +110,17 @@ test('decorateRequest still throws FST_ERR_DEC_MISSING_DEPENDENCY for unknown de
     (err) => err.code === 'FST_ERR_DEC_MISSING_DEPENDENCY'
   )
 })
+
+for (const method of ['decorateRequest', 'decorateReply']) {
+  test(`${method} does not count constructor properties as dependencies`, t => {
+    t.plan(2)
+    const fastify = Fastify()
+    t.assert.throws(
+      () => fastify[method]('displayName', null, ['name']),
+      { code: 'FST_ERR_DEC_MISSING_DEPENDENCY' }
+    )
+
+    fastify[method]('name', null)
+    t.assert.doesNotThrow(() => fastify[method]('displayName', null, ['name']))
+  })
+}

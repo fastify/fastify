@@ -128,3 +128,32 @@ test('should be able to add a custom content type parser after removeAllContentT
   t.assert.deepStrictEqual(await result.text(), JSON.stringify({ hello: 'world' }))
   await fastify.close()
 })
+
+test('should call custom parser with fastify instance as this', async (t) => {
+  t.plan(2)
+
+  const fastify = Fastify()
+
+  fastify.post('/', (req, reply) => {
+    reply.send(req.body)
+  })
+
+  fastify.addContentTypeParser('application/jsoff', { parseAs: 'buffer', bodyLimit: 1024 }, function (req, body, done) {
+    t.assert.strictEqual(this, fastify)
+    done(null, body)
+  })
+
+  const fastifyServer = await fastify.listen({ port: 0 })
+
+  t.after(() => fastify.close())
+
+  const result = await fetch(fastifyServer, {
+    method: 'POST',
+    body: 'blep',
+    headers: {
+      'Content-Type': 'application/jsoff'
+    }
+  })
+
+  t.assert.strictEqual(result.status, 200)
+})

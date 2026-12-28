@@ -3,6 +3,7 @@ import { FastifyRequest } from './request'
 import { RouteGenericInterface } from './route'
 import { FastifyTypeProvider, FastifyTypeProviderDefault } from './type-provider'
 import { FastifySchema } from './schema'
+import { FastifyInstance } from './instance'
 
 type ContentTypeParserDoneFunction = (err: Error | null, body?: any) => void
 
@@ -36,10 +37,12 @@ export type FastifyContentTypeParser<
   SchemaCompiler extends FastifySchema = FastifySchema,
   TypeProvider extends FastifyTypeProvider = FastifyTypeProviderDefault
 > = ((
+  this: FastifyInstance<RawServer, RawRequest>,
   request: FastifyRequest<RouteGeneric, RawServer, RawRequest, SchemaCompiler, TypeProvider>,
   payload: RawRequest
 ) => Promise<any>)
 | ((
+  this: FastifyInstance<RawServer, RawRequest>,
   request: FastifyRequest<RouteGeneric, RawServer, RawRequest, SchemaCompiler, TypeProvider>,
   payload: RawRequest,
   done: ContentTypeParserDoneFunction

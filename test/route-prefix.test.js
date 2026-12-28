@@ -965,6 +965,23 @@ test('matches only /prefix/  with a / route - prefixTrailingSlash: "slash", igno
   completion.patience.then(testDone)
 })
 
+test('matches a slash-prefixed route without registering a duplicate slash', async t => {
+  const fastify = Fastify({
+    routerOptions: {
+      ignoreTrailingSlash: false
+    }
+  })
+
+  fastify.register(async instance => {
+    instance.get('/', {
+      prefixTrailingSlash: 'slash'
+    }, async () => 'ok')
+  }, { prefix: '/prefix/' })
+
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/prefix/' })).statusCode, 200)
+  t.assert.strictEqual((await fastify.inject({ method: 'GET', url: '/prefix//' })).statusCode, 404)
+})
+
 test('calls onRoute only once when prefixing', async t => {
   t.plan(1)
   const fastify = Fastify({

@@ -74,6 +74,11 @@ const getHandler: RouteHandlerMethod = function (_request, reply) {
   expect(reply.serializeInput).type.toBeAssignableTo<
     ((input: { [key: string]: unknown }, httpStatus: string) => unknown)
   >()
+  expect(reply.getSerializationFunction(201)).type.toBe<DefaultSerializationFunction | undefined>()
+  expect(reply.getSerializationFunction(201, 'application/json')).type.toBe<DefaultSerializationFunction | undefined>()
+  expect(reply.serializeInput({}, 201)).type.toBe<unknown>()
+  expect(reply.serializeInput({}, 201, 'application/json')).type.toBe<unknown>()
+  expect(reply.serializeInput({}, { type: 'object' }, 201)).type.toBe<string>()
   expect(reply.routeOptions.config).type.toBe<ContextConfigDefault & FastifyRouteConfig & FastifyContextConfig>()
   expect(reply.getDecorator<string>('foo')).type.toBe<string>()
 }

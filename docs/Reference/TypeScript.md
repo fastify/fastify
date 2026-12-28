@@ -115,7 +115,7 @@ route-level `request` object.
    }
 
    interface IHeaders {
-     'h-Custom': string;
+     'h-custom': string;
    }
 
    interface IReply {
@@ -138,7 +138,7 @@ route-level `request` object.
      Reply: IReply
    }>('/auth', async (request, reply) => {
      const { username, password } = request.query
-     const customerHeader = request.headers['h-Custom']
+     const customerHeader = request.headers['h-custom']
      // do something with request data
 
      // chaining .statusCode/.code calls with .send allows type narrowing. For example:
@@ -172,7 +172,7 @@ route-level `request` object.
        done(username !== 'admin' ? new Error('Must be admin') : undefined) // only validate `admin` account
      }
    }, async (request, reply) => {
-     const customerHeader = request.headers['h-Custom']
+     const customerHeader = request.headers['h-custom']
      // do something with request data
      return { success: true }
    })
@@ -294,10 +294,10 @@ interfaces!
      "title": "Headers Schema",
      "type": "object",
      "properties": {
-       "h-Custom": { "type": "string" }
+       "h-custom": { "type": "string" }
      },
      "additionalProperties": false,
-     "required": ["h-Custom"]
+     "required": ["h-custom"]
    }
    ```
 
@@ -361,7 +361,7 @@ interfaces!
      //    if (username !== "admin") throw new Error("Must be admin");
      //  }
    }, async (request, reply) => {
-     const customerHeader = request.headers['h-Custom']
+     const customerHeader = request.headers['h-custom']
      // do something with request data
      return `logged in!`
    })
@@ -378,12 +378,12 @@ interfaces!
      },
      preHandler: (request, reply, done) => {
        const { username, password } = request.query
-       const customerHeader = request.headers['h-Custom']
+       const customerHeader = request.headers['h-custom']
        done()
      },
      handler: (request, reply) => {
        const { username, password } = request.query
-       const customerHeader = request.headers['h-Custom']
+       const customerHeader = request.headers['h-custom']
        reply.status(200).send({username});
      }
    })

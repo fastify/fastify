@@ -1,9 +1,10 @@
 import { IncomingMessage } from 'node:http'
 import { expect } from 'tstyche'
-import fastify, { FastifyBodyParser } from '../../fastify.js'
+import fastify, { FastifyBodyParser, FastifyInstance } from '../../fastify.js'
 import { FastifyRequest } from '../../types/request.js'
 
 expect(fastify().addContentTypeParser('contentType', function (request, payload, done) {
+  expect(this).type.toBe<FastifyInstance>()
   expect(request).type.toBe<FastifyRequest>()
   expect(payload).type.toBe<IncomingMessage>()
   done(null)

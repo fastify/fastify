@@ -158,24 +158,22 @@ We will use [Knex](https://knexjs.org/) in our example.
 'use strict'
 
 const fp = require('fastify-plugin')
-const knex = require('knex')
+const createKnex = require('knex')
 
-function knexPlugin(fastify, options, done) {
-  if(!fastify.knex) {
-    const knex = knex(options)
-    fastify.decorate('knex', knex)
+function knexPlugin (fastify, options, done) {
+  if (!fastify.knex) {
+    const client = createKnex(options)
+    fastify.decorate('knex', client)
 
-    fastify.addHook('onClose', (fastify, done) => {
-      if (fastify.knex === knex) {
-        fastify.knex.destroy(done)
-      }
+    fastify.addHook('onClose', async () => {
+      await client.destroy()
     })
   }
 
   done()
 }
 
-export default fp(knexPlugin, { name: 'fastify-knex-example' })
+module.exports = fp(knexPlugin, { name: 'fastify-knex-example' })
 ```
 
 ### Writing a plugin for a database engine
@@ -184,22 +182,23 @@ In this example, we will create a basic Fastify MySQL plugin from scratch (it is
 a stripped-down example, please use the official plugin in production).
 
 ```javascript
+'use strict'
+
 const fp = require('fastify-plugin')
 const mysql = require('mysql2/promise')
 
-function fastifyMysql(fastify, options, done) {
-  const connection = mysql.createConnection(options)
+async function fastifyMysql (fastify, options) {
+  if (fastify.mysql) return
 
-  if (!fastify.mysql) {
-    fastify.decorate('mysql', connection)
-  }
+  const connection = await mysql.createConnection(options)
+  fastify.decorate('mysql', connection)
 
-  fastify.addHook('onClose', (fastify, done) => connection.end().then(done).catch(done))
-
-  done()
+  fastify.addHook('onClose', async () => {
+    await connection.end()
+  })
 }
 
-export default fp(fastifyMysql, { name: 'fastify-mysql-example' })
+module.exports = fp(fastifyMysql, { name: 'fastify-mysql-example' })
 ```
 
 ### Migrations

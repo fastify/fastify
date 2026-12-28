@@ -259,3 +259,19 @@ test('addContentTypeParser accepts a frozen options object', t => {
   fastify.addContentTypeParser('application/x-custom', Object.freeze({ parseAs: 'string' }), (request, body, done) => done(null, body))
   t.assert.ok(fastify.hasContentTypeParser('application/x-custom'))
 })
+
+test('addContentTypeParser reads inherited options', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  const options = Object.create({ parseAs: 'string', bodyLimit: 5 })
+  fastify.addContentTypeParser('application/x-custom', options, (request, body, done) => done(null, typeof body))
+  fastify.post('/', async request => request.body)
+
+  const request = { method: 'POST', url: '/', headers: { 'content-type': 'application/x-custom' } }
+
+  t.assert.strictEqual((await fastify.inject({ ...request, payload: 'hello' })).body, 'string')
+  t.assert.strictEqual((await fastify.inject({ ...request, payload: 'too long' })).statusCode, 413)
+})

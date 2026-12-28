@@ -166,6 +166,11 @@ section.
 - [`@agentregistrar/fastify-wag`](https://github.com/agentregistrar/fastify-wag)
   Workload Authorization Grant (WAG / RFC 7523 `jwt-bearer`) verification,
   RFC 9068 access tokens, RFC 9728 metadata, and optional AS endpoints.
+- [`@apiprofiler/fastify`](https://github.com/jul6art/apiprofiler/tree/master/packages/fastify)
+  Per-request profiler for development, in the spirit of the Symfony profiler:
+  SQL queries with N+1 detection, outgoing HTTP calls, logs and a timeline for
+  each request, browsable under `/_profiler` and readable by coding agents
+  through an MCP server.
 - [`@applicazza/fastify-nextjs`](https://github.com/applicazza/fastify-nextjs)
   Alternate Fastify and Next.js integration.
 - [`@attaryz/fastify-devtools`](https://github.com/attaryz/fastify-devtools)

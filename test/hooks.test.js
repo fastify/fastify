@@ -12,6 +12,8 @@ const proxyquire = require('proxyquire')
 const { connect } = require('node:net')
 const { sleep, waitForCb } = require('./helper')
 const { fetch } = require('undici')
+const { spyWarning } = require('process-warning')
+const { FSTWRN004 } = require('../lib/warnings')
 
 process.removeAllListeners('warning')
 
@@ -3673,4 +3675,47 @@ test('socket._meta and timeout listener are cleared on reply.hijack() when onTim
     `socket._meta must be null or undefined after reply.hijack() — got: ${JSON.stringify(metaAfterHijack)}`
   )
   t.assert.strictEqual(hasFastifyTimeoutListenerAfterHijack, false, 'Fastify timeout listener must be removed after reply.hijack()')
+})
+
+test('FSTWRN004 is emitted when onRoute hook is added after routes in the same scope', async t => {
+  const spyData = spyWarning(FSTWRN004)
+  t.after(() => spyData.restore())
+
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  fastify.get('/first', async () => 'ok')
+  fastify.addHook('onRoute', () => {})
+
+  t.assert.strictEqual(spyData.callCount(), 1)
+})
+
+test('FSTWRN004 is emitted when an unawaited fastify-plugin registers onRoute after routes', async t => {
+  const spyData = spyWarning(FSTWRN004)
+  t.after(() => spyData.restore())
+
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  fastify.register(fp(async function pluginWithOnRoute (instance) {
+    instance.addHook('onRoute', () => {})
+  }))
+  fastify.get('/after-unawaited-register', async () => 'ok')
+
+  await fastify.ready()
+  t.assert.strictEqual(spyData.callCount(), 1)
+})
+
+test('FSTWRN004 is not emitted for encapsulated child scope or awaited plugin before routes', async t => {
+  const spyData = spyWarning(FSTWRN004)
+  t.after(() => spyData.restore())
+
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  await fastify.register(fp(async function awaitedPlugin (instance) {
+    instance.addHook('onRoute', () => {})
+  }))
+  fastify.get('/root', async () => 'ok')
+  fastify.register(async function childScope (instance) {
+    instance.addHook('onRoute', () => {})
+    instance.get('/child', async () => 'ok')
+  })
+
+  await fastify.ready()
+  t.assert.strictEqual(spyData.callCount(), 0)
 })

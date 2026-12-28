@@ -460,6 +460,9 @@ section.
 
 #### [Community Tools](#community-tools)
 
+- [`@rolebook/core`](https://rolebook.dev/docs/fastify)
+  Authorize Fastify 5 routes with role-based and attribute-based permission
+  checks in a `preHandler` hook.
 - [`fastify-intlayer`](https://intlayer.org/doc/environment/fastify)
   i18n solution for error handling, email template
 - [`fastify-veerswap-address-validator`](https://www.npmjs.com/package/fastify-veerswap-address-validator)

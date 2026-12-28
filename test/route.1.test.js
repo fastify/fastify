@@ -274,3 +274,48 @@ test('invalid schema - route', (t, done) => {
     done()
   })
 })
+
+test('does not mutate options.method array', async t => {
+  const fastify = Fastify()
+  const methods = Object.freeze(['get', 'head', 'post'])
+
+  fastify.route({
+    method: methods,
+    url: '/frozen-methods',
+    handler: async () => ({ ok: true })
+  })
+
+  t.assert.deepStrictEqual(methods, ['get', 'head', 'post'])
+
+  for (const method of ['GET', 'HEAD', 'POST']) {
+    const res = await fastify.inject({ method, url: '/frozen-methods' })
+    t.assert.strictEqual(res.statusCode, 200)
+  }
+})
+
+test('preserves GET and HEAD detection regardless of method order', async t => {
+  const fastify = Fastify()
+  const generatedHeadRoutes = []
+
+  fastify.addHook('onRoute', (routeOptions) => {
+    if (routeOptions.isGeneratedHeadRoute) {
+      generatedHeadRoutes.push(routeOptions.url)
+    }
+  })
+
+  fastify.route({
+    method: ['get', 'post'],
+    url: '/get-first',
+    handler: async () => ({ ok: true })
+  })
+
+  fastify.route({
+    method: ['head', 'get'],
+    url: '/head-first',
+    handler: async () => ({ ok: true })
+  })
+
+  const headRes = await fastify.inject({ method: 'HEAD', url: '/get-first' })
+  t.assert.strictEqual(headRes.statusCode, 200)
+  t.assert.deepStrictEqual(generatedHeadRoutes, ['/get-first'])
+})

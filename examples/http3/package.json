@@ -1,0 +1,15 @@
+{
+  "name": "fastify-http3-example",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test --test-timeout=20000 test/*.test.js"
+  },
+  "dependencies": {
+    "@currentspace/http3": "1.0.1",
+    "@fastify/static": "11.0.0"
+  }
+}

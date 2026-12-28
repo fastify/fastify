@@ -258,7 +258,10 @@ fastify.addHook('onResponse', async (request, reply) => {
 
 The `onResponse` hook is executed when a response has been sent, so you will not
 be able to send more data to the client. It can however be useful for sending
-data to external services, for example, to gather statistics.
+data to external services, for example, to gather statistics. `fastify.close()`
+waits for started `onResponse` hooks to settle before running `onClose` hooks,
+so an `onResponse` hook that never settles or awaits `fastify.close()` will
+block shutdown.
 
 ### onTimeout
 
@@ -483,7 +486,8 @@ fastify.addHook('onListen', async function () {
 
 Triggered when `fastify.close()` is invoked to stop the server. By the time
 `onClose` hooks execute, the HTTP server has already stopped listening, all
-in-flight HTTP requests have been completed, and connections have been drained.
+in-flight HTTP requests have been completed, connections have been drained,
+and started [`onResponse`](#onresponse) hooks have settled.
 This makes `onClose` the safe place for [plugins](./Plugins.md) to release
 resources such as database connection pools, as no new requests will
 arrive.

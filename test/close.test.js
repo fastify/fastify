@@ -777,3 +777,224 @@ test('does not destroy connections with in-flight requests (default options)', a
   t.assert.strictEqual(response.statusCode, 200)
   t.assert.deepStrictEqual(await response.body.json(), { hello: 'world' })
 })
+
+test('close() waits for running async onResponse hooks before running onClose hooks', async t => {
+  const fastify = Fastify()
+  const events = []
+  let poolOpen = true
+  let responseHookStarted
+  const started = new Promise((resolve) => { responseHookStarted = resolve })
+
+  fastify.get('/', async () => 'ok')
+
+  fastify.addHook('onResponse', async () => {
+    events.push('onResponse:start')
+    responseHookStarted()
+    await sleep(100)
+    events.push(`onResponse:end:${poolOpen}`)
+  })
+
+  fastify.addHook('onClose', async () => {
+    poolOpen = false
+    events.push('onClose')
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const res = await fetch(`http://127.0.0.1:${fastify.server.address().port}/`)
+  t.assert.strictEqual(res.status, 200)
+  t.assert.strictEqual(await res.text(), 'ok')
+
+  await started
+  await fastify.close()
+  events.push('close:resolved')
+
+  t.assert.deepStrictEqual(events, [
+    'onResponse:start',
+    'onResponse:end:true',
+    'onClose',
+    'close:resolved'
+  ])
+})
+
+test('close() waits for multiple concurrent async and callback onResponse hooks', async t => {
+  const fastify = Fastify()
+  const events = []
+  let pending = 2
+  let allStarted
+  const started = new Promise((resolve) => { allStarted = resolve })
+
+  fastify.addHook('onResponse', (request, reply, done) => {
+    events.push(`cb:${request.url}:start`)
+    if (--pending === 0) allStarted()
+    setTimeout(() => {
+      events.push(`cb:${request.url}:end`)
+      done()
+    }, 60)
+  })
+
+  fastify.register(async (child) => {
+    child.addHook('onResponse', async (request) => {
+      events.push(`async:${request.url}:start`)
+      await sleep(90)
+      events.push(`async:${request.url}:end`)
+    })
+    child.get('/a', async () => 'a')
+    child.get('/b', async () => 'b')
+  })
+
+  fastify.addHook('onClose', async () => {
+    events.push('onClose')
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+  const baseUrl = `http://127.0.0.1:${fastify.server.address().port}`
+
+  const [resA, resB] = await Promise.all([
+    fetch(`${baseUrl}/a`),
+    fetch(`${baseUrl}/b`)
+  ])
+  t.assert.strictEqual(resA.status, 200)
+  t.assert.strictEqual(resB.status, 200)
+  await resA.text()
+  await resB.text()
+
+  await started
+  await fastify.close()
+
+  t.assert.strictEqual(events[events.length - 1], 'onClose')
+  t.assert.ok(events.includes('cb:/a:end'))
+  t.assert.ok(events.includes('cb:/b:end'))
+  t.assert.ok(events.includes('async:/a:end'))
+  t.assert.ok(events.includes('async:/b:end'))
+})
+
+test('close() runs onClose when an async onResponse hook rejects', async t => {
+  const fastify = Fastify()
+  const events = []
+  let hookStarted
+  const started = new Promise((resolve) => { hookStarted = resolve })
+
+  fastify.get('/', async () => 'ok')
+
+  fastify.addHook('onResponse', async () => {
+    events.push('onResponse:start')
+    hookStarted()
+    await sleep(60)
+    events.push('onResponse:throw')
+    throw new Error('onResponse boom')
+  })
+
+  fastify.addHook('onClose', async () => {
+    events.push('onClose')
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+
+  const res = await fetch(`http://127.0.0.1:${fastify.server.address().port}/`)
+  t.assert.strictEqual(res.status, 200)
+  await res.text()
+
+  await started
+  await fastify.close()
+
+  t.assert.deepStrictEqual(events, [
+    'onResponse:start',
+    'onResponse:throw',
+    'onClose'
+  ])
+})
+
+test('close() waits for onResponse hook triggered via inject()', async t => {
+  const fastify = Fastify()
+  const events = []
+  let releaseHook
+  const gate = new Promise((resolve) => { releaseHook = resolve })
+  let hookEntered
+  const entered = new Promise((resolve) => { hookEntered = resolve })
+
+  fastify.get('/', async () => 'ok')
+
+  fastify.addHook('onResponse', async () => {
+    events.push('onResponse:start')
+    hookEntered()
+    await gate
+    events.push('onResponse:end')
+  })
+
+  fastify.addHook('onClose', async () => {
+    events.push('onClose')
+  })
+
+  const res = await fastify.inject({ method: 'GET', url: '/' })
+  t.assert.strictEqual(res.statusCode, 200)
+
+  await entered
+  const closing = fastify.close()
+  await sleep(30)
+  t.assert.deepStrictEqual(events, ['onResponse:start'])
+
+  releaseHook()
+  await closing
+  events.push('close:resolved')
+
+  t.assert.deepStrictEqual(events, [
+    'onResponse:start',
+    'onResponse:end',
+    'onClose',
+    'close:resolved'
+  ])
+})
+
+test('close() ignores extra callbacks from an onResponse hook when tracking pending hooks', async t => {
+  const fastify = Fastify()
+  const events = []
+  let releaseSlow
+  const slowGate = new Promise((resolve) => { releaseSlow = resolve })
+  let slowEntered
+  const entered = new Promise((resolve) => { slowEntered = resolve })
+
+  fastify.register(async (child) => {
+    child.addHook('onResponse', (request, reply, done) => {
+      events.push('double:done')
+      done()
+      done()
+    })
+    child.get('/double', async () => 'ok')
+  })
+
+  fastify.register(async (child) => {
+    child.addHook('onResponse', async () => {
+      events.push('slow:start')
+      slowEntered()
+      await slowGate
+      events.push('slow:end')
+    })
+    child.get('/slow', async () => 'ok')
+  })
+
+  fastify.addHook('onClose', async () => {
+    events.push('onClose')
+  })
+
+  const doubleRes = await fastify.inject({ method: 'GET', url: '/double' })
+  t.assert.strictEqual(doubleRes.statusCode, 200)
+
+  const slowRes = await fastify.inject({ method: 'GET', url: '/slow' })
+  t.assert.strictEqual(slowRes.statusCode, 200)
+  await entered
+
+  const closing = fastify.close()
+  await sleep(30)
+  t.assert.deepStrictEqual(events, ['double:done', 'slow:start'])
+
+  releaseSlow()
+  await closing
+
+  t.assert.deepStrictEqual(events, [
+    'double:done',
+    'slow:start',
+    'slow:end',
+    'onClose'
+  ])
+})

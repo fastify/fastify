@@ -2848,3 +2848,50 @@ test('header schema propertyNames lowercasing does not mutate the input schema',
   t.assert.strictEqual(JSON.stringify(schema), schemaBefore)
   t.assert.strictEqual(JSON.stringify(headers), headersBefore)
 })
+
+test('setValidatorCompiler applies in child contexts that call addSchema', async t => {
+  const fastify = Fastify()
+  const compiledFor = []
+
+  fastify.setValidatorCompiler(({ url }) => {
+    compiledFor.push(url)
+    return data => data.admin === true ? { error: new Error('admin is not allowed') } : true
+  })
+
+  fastify.register(async child => {
+    // provoke re-creation of the validator compiler in setupValidator
+    child.addSchema({ $id: 'child', type: 'object' })
+    child.post('/child', { schema: { body: { type: 'object' } } }, async () => 'ok')
+
+    child.register(async grandchild => {
+      grandchild.addSchema({ $id: 'grandchild', type: 'object' })
+      grandchild.post('/grandchild', { schema: { body: { type: 'object' } } }, async () => 'ok')
+    })
+  })
+
+  await fastify.ready()
+  t.assert.deepStrictEqual(compiledFor.sort(), ['/child', '/grandchild'])
+
+  for (const url of ['/child', '/grandchild']) {
+    const res = await fastify.inject({ method: 'POST', url, payload: { admin: true } })
+    t.assert.strictEqual(res.statusCode, 400, url)
+    t.assert.strictEqual(res.json().message, 'admin is not allowed', url)
+  }
+})
+
+test('setValidatorCompiler of a plugin applies in its children that call addSchema', async t => {
+  const fastify = Fastify()
+
+  fastify.register(async child => {
+    child.setValidatorCompiler(() => data => data.admin === true ? { error: new Error('admin is not allowed') } : true)
+
+    child.register(async grandchild => {
+      grandchild.addSchema({ $id: 'grandchild', type: 'object' })
+      grandchild.post('/grandchild', { schema: { body: { type: 'object' } } }, async () => 'ok')
+    })
+  })
+
+  const res = await fastify.inject({ method: 'POST', url: '/grandchild', payload: { admin: true } })
+  t.assert.strictEqual(res.statusCode, 400)
+  t.assert.strictEqual(res.json().message, 'admin is not allowed')
+})

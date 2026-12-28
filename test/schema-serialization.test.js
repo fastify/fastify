@@ -1528,6 +1528,38 @@ test('error responses fall back to the default error serializer when the content
   })
 })
 
+test('setSerializerCompiler applies in child contexts that call addSchema', async t => {
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  const compiledFor = []
+
+  fastify.setSerializerCompiler(({ url }) => {
+    compiledFor.push(url)
+    return () => JSON.stringify({ redacted: true })
+  })
+
+  const response = { 200: { type: 'object', properties: { password: { type: 'string' } } } }
+
+  fastify.register(async child => {
+    // provoke re-creation of the serializer compiler in setupSerializer
+    child.addSchema({ $id: 'child', type: 'object' })
+    child.get('/child', { schema: { response } }, async () => ({ password: 'secret' }))
+
+    child.register(async grandchild => {
+      grandchild.addSchema({ $id: 'grandchild', type: 'object' })
+      grandchild.get('/grandchild', { schema: { response } }, async () => ({ password: 'secret' }))
+    })
+  })
+
+  await fastify.ready()
+  t.assert.deepStrictEqual(compiledFor.sort(), ['/child', '/grandchild'])
+
+  for (const url of ['/child', '/grandchild']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 200, url)
+    t.assert.deepStrictEqual(res.json(), { redacted: true }, url)
+  }
+})
+
 test('fails closed when no response schema matches the status code', async t => {
   const fastify = Fastify()
   t.after(() => fastify.close())

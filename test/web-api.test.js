@@ -428,6 +428,49 @@ test('WebStream should cancel reader when response is destroyed', (t, done) => {
   })
 })
 
+test('WebStream should log a failed cancel of the reader when the response is destroyed', async (t) => {
+  t.plan(1)
+
+  const { promise: logged, resolve } = Promise.withResolvers()
+  const spyLogger = {
+    level: 'info',
+    fatal: () => { },
+    error: () => { },
+    warn: (obj) => {
+      if (obj?.err?.message === 'cancel failed') resolve(obj.err)
+    },
+    info: () => { },
+    debug: () => { },
+    trace: () => { },
+    child: () => spyLogger
+  }
+
+  const fastify = Fastify({ loggerInstance: spyLogger })
+  t.after(() => fastify.close())
+
+  fastify.get('/', function (request, reply) {
+    const stream = new ReadableStream({
+      start (controller) {
+        controller.enqueue('hello')
+      },
+      cancel () {
+        throw new Error('cancel failed')
+      }
+    })
+    reply.header('content-type', 'text/plain').send(stream)
+  })
+
+  await fastify.listen({ port: 0 })
+
+  const req = http.get(`http://localhost:${fastify.server.address().port}`, (res) => {
+    res.once('data', () => req.destroy())
+  })
+  req.on('error', () => { })
+
+  const err = await logged
+  t.assert.strictEqual(err.message, 'cancel failed')
+})
+
 test('WebStream should respect backpressure', async (t) => {
   t.plan(3)
 

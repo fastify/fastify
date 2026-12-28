@@ -45,6 +45,24 @@ test('route error handler overrides global custom error handler', async t => {
   })
 })
 
+test('route error handler is bound to the fastify instance', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+
+  fastify.register(async function (instance) {
+    instance.get('/', {
+      errorHandler: function (error, request, reply) {
+        t.assert.strictEqual(this, instance)
+        reply.code(418).send({ message: error.message })
+      }
+    }, async () => { throw new Error('kaboom') })
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 418)
+})
+
 test('throws when route with empty url', async t => {
   t.plan(1)
 

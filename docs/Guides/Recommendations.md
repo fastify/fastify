@@ -296,7 +296,8 @@ These patterns can increase latency or reduce throughput in production:
 - Prefer Fastify plugins/hooks over generic middleware when possible. Fastify's
   middleware adapters work, but native integrations are typically better for
   performance-sensitive paths. See [Middleware](../Reference/Middleware.md).
-- Define response schemas to speed up JSON serialization. See
+- Define response schemas to speed up JSON serialization where the workload
+  benefits, and measure the effect before relying on it. See
   [Getting Started - Serialize your data](./Getting-Started.md#serialize-data).
 - Keep Ajv `allErrors` disabled by default. Enable it only when detailed
   validation feedback is needed (for example, form-heavy APIs), and avoid it

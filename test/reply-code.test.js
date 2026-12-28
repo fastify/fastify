@@ -186,6 +186,31 @@ for (const [statusCode, expectedContentLength] of [
   })
 }
 
+// A bodyless response never reads its payload, so a web stream has to be
+// cancelled, or whatever it reads from (a file handle, say) stays open.
+for (const statusCode of [204, 205, 304]) {
+  test(`code should cancel a web stream sent with ${statusCode}`, async (t) => {
+    t.plan(3)
+
+    const fastify = Fastify()
+    let cancelled = false
+
+    fastify.get('/', function (request, reply) {
+      reply.status(statusCode).send(new ReadableStream({
+        pull () {},
+        cancel () {
+          cancelled = true
+        }
+      }))
+    })
+
+    const res = await fastify.inject('/')
+    t.assert.strictEqual(res.statusCode, statusCode)
+    t.assert.strictEqual(res.payload, '')
+    t.assert.strictEqual(cancelled, true)
+  })
+}
+
 test('code should handle onSend hook on 204', (t, done) => {
   t.plan(5)
 

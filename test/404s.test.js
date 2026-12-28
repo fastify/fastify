@@ -2082,3 +2082,88 @@ test('hooks are applied to not found handlers /3', async t => {
   const { statusCode } = await fastify.inject('/')
   t.assert.strictEqual(statusCode, 401)
 })
+
+test('encapsulated setNotFoundHandler respects routerOptions URL matching', async t => {
+  await t.test('caseSensitive: false', async t => {
+    const fastify = Fastify({ routerOptions: { caseSensitive: false } })
+    let hookCalled = false
+
+    fastify.register(async function (api) {
+      api.addHook('preHandler', async () => {
+        hookCalled = true
+      })
+      api.get('/known', async () => 'ok')
+      api.setNotFoundHandler((req, reply) => reply.code(404).send('API 404'))
+    }, { prefix: '/api' })
+
+    fastify.setNotFoundHandler((req, reply) => reply.code(404).send('ROOT 404'))
+
+    const resKnown = await fastify.inject('/API/known')
+    t.assert.strictEqual(resKnown.statusCode, 200)
+    t.assert.strictEqual(resKnown.body, 'ok')
+
+    hookCalled = false
+    const resMissing = await fastify.inject('/API/missing')
+    t.assert.strictEqual(resMissing.statusCode, 404)
+    t.assert.strictEqual(resMissing.body, 'API 404')
+    t.assert.strictEqual(hookCalled, true)
+  })
+
+  await t.test('ignoreDuplicateSlashes: true', async t => {
+    const fastify = Fastify({ routerOptions: { ignoreDuplicateSlashes: true } })
+
+    fastify.register(async function (api) {
+      api.get('/known', async () => 'ok')
+      api.setNotFoundHandler((req, reply) => reply.code(404).send('API 404'))
+    }, { prefix: '/api' })
+
+    fastify.setNotFoundHandler((req, reply) => reply.code(404).send('ROOT 404'))
+
+    const resKnown = await fastify.inject('//api//known')
+    t.assert.strictEqual(resKnown.statusCode, 200)
+    t.assert.strictEqual(resKnown.body, 'ok')
+
+    const resMissing = await fastify.inject('//api//missing')
+    t.assert.strictEqual(resMissing.statusCode, 404)
+    t.assert.strictEqual(resMissing.body, 'API 404')
+  })
+
+  await t.test('useSemicolonDelimiter: true', async t => {
+    const fastify = Fastify({ routerOptions: { useSemicolonDelimiter: true } })
+
+    fastify.register(async function (api) {
+      api.get('/known', async () => 'ok')
+      api.setNotFoundHandler((req, reply) => reply.code(404).send('API 404'))
+    }, { prefix: '/api' })
+
+    fastify.setNotFoundHandler((req, reply) => reply.code(404).send('ROOT 404'))
+
+    const resMissing = await fastify.inject('/api;a=1')
+    t.assert.strictEqual(resMissing.statusCode, 404)
+    t.assert.strictEqual(resMissing.body, 'API 404')
+
+    const resNested = await fastify.inject('/api/missing;a=1')
+    t.assert.strictEqual(resNested.statusCode, 404)
+    t.assert.strictEqual(resNested.body, 'API 404')
+  })
+
+  await t.test('maxParamLength', async t => {
+    const fastify = Fastify({ routerOptions: { maxParamLength: 500 } })
+    const longTenant = 'a'.repeat(200)
+
+    fastify.register(async function (tenant) {
+      tenant.get('/info', async () => 'ok')
+      tenant.setNotFoundHandler((req, reply) => reply.code(404).send('TENANT 404'))
+    }, { prefix: '/t/:tenant' })
+
+    fastify.setNotFoundHandler((req, reply) => reply.code(404).send('ROOT 404'))
+
+    const resInfo = await fastify.inject(`/t/${longTenant}/info`)
+    t.assert.strictEqual(resInfo.statusCode, 200)
+    t.assert.strictEqual(resInfo.body, 'ok')
+
+    const resMissing = await fastify.inject(`/t/${longTenant}/missing`)
+    t.assert.strictEqual(resMissing.statusCode, 404)
+    t.assert.strictEqual(resMissing.body, 'TENANT 404')
+  })
+})

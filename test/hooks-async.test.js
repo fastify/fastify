@@ -355,6 +355,193 @@ test('preParsing hooks should default to statusCode 400 if stream error', (t, te
   })
 })
 
+test('preParsing stream failures that cannot carry a statusCode still answer 400', async t => {
+  const failures = [
+    ['a string', (stream) => stream.destroy('storage offline'), 'storage offline'],
+    ['a frozen error', (stream) => stream.destroy(Object.freeze(new Error('storage offline'))), 'storage offline'],
+    [
+      'an error with a read-only statusCode',
+      (stream) => stream.destroy(Object.defineProperty(new Error('moved'), 'statusCode', { value: 302 })),
+      'moved'
+    ],
+    [
+      'an error whose statusCode getter throws',
+      (stream) => stream.destroy(Object.defineProperty(new Error('kaboom'), 'statusCode', {
+        get () { throw new Error('getter') }
+      })),
+      'kaboom'
+    ],
+    [
+      'a frozen error whose message getter throws',
+      // Emitted directly: destroy() reads the stack, which reads `message`
+      // and would surface the getter error instead of this one.
+      (stream) => setImmediate(() => stream.emit('error', Object.freeze(Object.defineProperty(new Error('kaboom'), 'message', {
+        get () { throw new Error('getter') }
+      })))),
+      'Request body stream error'
+    ],
+    ['an undefined error', (stream) => setImmediate(() => stream.emit('error', undefined)), 'Request body stream error'],
+    [
+      'a frozen error with a code',
+      (stream) => {
+        const err = new Error('storage offline')
+        err.code = 'E_FROZEN'
+        stream.destroy(Object.freeze(err))
+      },
+      'storage offline',
+      'E_FROZEN'
+    ],
+    [
+      'a frozen error whose code getter throws',
+      (stream) => setImmediate(() => stream.emit('error', Object.freeze(Object.defineProperty(new Error('kaboom'), 'code', {
+        get () { throw new Error('getter') }
+      })))),
+      'kaboom'
+    ]
+  ]
+
+  for (const [name, fail, message, code] of failures) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      fastify.addHook('preParsing', async (req, reply, payload) => {
+        let failed = false
+        const stream = new Readable({
+          read () {
+            if (failed) {
+              return
+            }
+            failed = true
+            this.push('hello')
+            fail(this)
+          }
+        })
+        stream.receivedEncodedLength = 20
+        return stream
+      })
+      fastify.post('/', function (request, reply) {
+        t.assert.fail('should not be called')
+      })
+
+      const res = await fastify.inject({
+        method: 'POST',
+        url: '/',
+        headers: { 'content-type': 'text/plain' },
+        payload: 'hello world'
+      })
+      t.assert.strictEqual(res.statusCode, 400)
+      const expected = {
+        statusCode: 400,
+        error: 'Bad Request',
+        message
+      }
+      if (code !== undefined) {
+        expected.code = code
+      }
+      t.assert.deepStrictEqual(JSON.parse(res.payload), expected)
+      await fastify.close()
+    })
+  }
+})
+
+test('preParsing stream destroyed before its end answers 400 instead of hanging', async t => {
+  const fastify = Fastify()
+  fastify.addHook('preParsing', async (req, reply, payload) => {
+    let destroyed = false
+    const stream = new Readable({
+      read () {
+        if (destroyed) {
+          return
+        }
+        destroyed = true
+        this.push('hello')
+        this.destroy()
+      }
+    })
+    stream.receivedEncodedLength = 20
+    return stream
+  })
+  fastify.post('/', function (request, reply) {
+    t.assert.fail('should not be called')
+  })
+
+  const res = await fastify.inject({
+    method: 'POST',
+    url: '/',
+    headers: { 'content-type': 'text/plain' },
+    payload: 'hello world'
+  })
+  t.assert.strictEqual(res.statusCode, 400)
+  t.assert.deepStrictEqual(JSON.parse(res.payload), {
+    statusCode: 400,
+    code: 'ERR_STREAM_PREMATURE_CLOSE',
+    error: 'Bad Request',
+    message: 'Request body stream closed before the end of the body'
+  })
+  await fastify.close()
+})
+
+test('preParsing stream emitting more than one terminal event answers once', async t => {
+  // A broken stream can emit a second terminal event while the first one is
+  // being handled; the first event must win and the request answered once.
+  const cases = [
+    [
+      'close after error',
+      (stream) => stream.on('error', () => stream.emit('close')),
+      (stream) => stream.destroy(new Error('storage offline')),
+      'Request body stream closed before the end of the body'
+    ],
+    [
+      'error after close',
+      (stream) => stream.on('close', () => stream.emit('error', new Error('storage offline'))),
+      (stream) => stream.destroy(),
+      'storage offline'
+    ],
+    [
+      'close after end',
+      (stream) => stream.on('end', () => stream.emit('close')),
+      (stream) => {
+        stream.push('hello world')
+        stream.push(null)
+      },
+      'Request body stream closed before the end of the body'
+    ]
+  ]
+
+  for (const [name, setup, fail, message] of cases) {
+    await t.test(name, async t => {
+      const fastify = Fastify()
+      fastify.addHook('preParsing', async (req, reply, payload) => {
+        let started = false
+        const stream = new Readable({
+          read () {
+            if (started) {
+              return
+            }
+            started = true
+            fail(this)
+          }
+        })
+        setup(stream)
+        stream.receivedEncodedLength = 20
+        return stream
+      })
+      fastify.post('/', function (request, reply) {
+        t.assert.fail('should not be called')
+      })
+
+      const res = await fastify.inject({
+        method: 'POST',
+        url: '/',
+        headers: { 'content-type': 'text/plain' },
+        payload: 'hello world'
+      })
+      t.assert.strictEqual(res.statusCode, 400)
+      t.assert.strictEqual(JSON.parse(res.payload).message, message)
+      await fastify.close()
+    })
+  }
+})
+
 test('preParsing hooks should handle errors', (t, testDone) => {
   t.plan(3)
 

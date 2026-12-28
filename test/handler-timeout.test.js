@@ -127,6 +127,69 @@ test('slow handler returns 503 with FST_ERR_HANDLER_TIMEOUT', async t => {
   t.assert.strictEqual(JSON.parse(res.payload).code, 'FST_ERR_HANDLER_TIMEOUT')
 })
 
+test('slow handler with a request body returns 503 with FST_ERR_HANDLER_TIMEOUT', async t => {
+  t.plan(3)
+  const fastify = Fastify()
+  let signalAbortedWhileRunning
+
+  fastify.post('/', { handlerTimeout: 80 }, async (request) => {
+    await sleep(5)
+    // The request 'close' event fires once the body is read; it must not
+    // abort the signal or disarm the timeout while the handler runs.
+    signalAbortedWhileRunning = request.signal.aborted
+    await sleep(400)
+    return 'too late'
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+  t.after(() => fastify.close())
+
+  const res = await fetch(`http://127.0.0.1:${fastify.server.address().port}/`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ a: 1 })
+  })
+  t.assert.strictEqual(signalAbortedWhileRunning, false)
+  t.assert.strictEqual(res.status, 503)
+  t.assert.strictEqual((await res.json()).code, 'FST_ERR_HANDLER_TIMEOUT')
+})
+
+test('client disconnect after sending a body aborts request.signal', async t => {
+  t.plan(1)
+  const fastify = Fastify()
+  let signalAborted = false
+
+  fastify.post('/', { handlerTimeout: 5000 }, async (request) => {
+    await new Promise((resolve) => {
+      request.signal.addEventListener('abort', () => {
+        signalAborted = true
+        resolve()
+      })
+    })
+    return 'should not reach'
+  })
+
+  await fastify.listen({ port: 0, host: '127.0.0.1' })
+  t.after(() => fastify.close())
+
+  const address = fastify.server.address()
+  await new Promise((resolve) => {
+    const client = net.connect(address.port, () => {
+      const body = JSON.stringify({ a: 1 })
+      client.write(
+        'POST / HTTP/1.1\r\nHost: localhost\r\nContent-Type: application/json\r\n' +
+        `Content-Length: ${Buffer.byteLength(body)}\r\n\r\n${body}`
+      )
+      setTimeout(() => {
+        client.destroy()
+        setTimeout(resolve, 100)
+      }, 50)
+    })
+  })
+
+  t.assert.strictEqual(signalAborted, true)
+})
+
 test('fast handler completes normally with 200', async t => {
   t.plan(2)
   const fastify = Fastify()

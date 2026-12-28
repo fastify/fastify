@@ -5,6 +5,7 @@ const stream = require('node:stream')
 const Fastify = require('..')
 const fp = require('fastify-plugin')
 const fs = require('node:fs')
+const http = require('node:http')
 const split = require('split2')
 const symbols = require('../lib/symbols.js')
 const payload = { hello: 'world' }
@@ -3297,6 +3298,35 @@ test('socket._meta is cleared after response to prevent keep-alive leaks', async
   const result = await fetch(address)
   t.assert.ok(result.ok)
   t.assert.strictEqual(result.status, 200)
+})
+
+test('socket._meta is cleared without onResponse when onTimeout is registered', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onTimeout', function (req, res, done) { done() })
+
+  let socket
+  let metaDuringHandler
+  fastify.get('/', async (req, reply) => {
+    socket = req.raw.socket
+    metaDuringHandler = socket._meta
+    return { hello: 'world' }
+  })
+
+  const address = await fastify.listen({ port: 0 })
+  const agent = new http.Agent({ keepAlive: true })
+  t.after(() => agent.destroy())
+  await new Promise((resolve, reject) => {
+    const request = http.get(address + '/', { agent }, (response) => {
+      response.resume()
+      response.on('end', resolve)
+    })
+    request.on('error', reject)
+  })
+  await sleep(10)
+  t.assert.ok(metaDuringHandler, 'socket._meta should be set during the request')
+  t.assert.strictEqual(socket._meta, null, 'socket._meta must be cleared after the response')
 })
 
 test('registering invalid hooks should throw an error', async t => {

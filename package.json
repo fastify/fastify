@@ -223,5 +223,8 @@
     "secure-json-parse": "^4.0.0",
     "semver": "^7.6.0",
     "toad-cache": "^3.7.0"
+  },
+  "overrides": {
+    "fast-json-patch": "^3.1.1"
   }
 }

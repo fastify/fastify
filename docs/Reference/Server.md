@@ -2474,6 +2474,8 @@ initial options passed down by the user to the Fastify instance.
 The properties that can currently be exposed are:
 - connectionTimeout
 - keepAliveTimeout
+- maxRequestsPerSocket
+- requestTimeout
 - handlerTimeout
 - bodyLimit
 - caseSensitive
@@ -2485,6 +2487,7 @@ The properties that can currently be exposed are:
 - pluginTimeout
 - requestIdHeader
 - http2SessionTimeout
+- exposeHeadRoutes
 - routerOptions
   - allowUnsafeRegex
   - buildPrettyMeta

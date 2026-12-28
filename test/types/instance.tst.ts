@@ -327,6 +327,9 @@ server.setChildLoggerFactory(server.childLoggerFactory)
 type InitialConfig = Readonly<{
   connectionTimeout?: number,
   keepAliveTimeout?: number,
+  maxRequestsPerSocket?: number,
+  requestTimeout?: number,
+  handlerTimeout?: number,
   bodyLimit?: number,
   caseSensitive?: boolean,
   allowUnsafeRegex?: boolean,
@@ -341,11 +344,22 @@ type InitialConfig = Readonly<{
   pluginTimeout?: number,
   requestIdHeader?: string | false,
   http2SessionTimeout?: number,
+  exposeHeadRoutes?: boolean,
   useSemicolonDelimiter?: boolean,
   routerOptions?: FastifyRouterOptions<RawServerDefault>
 }>
 
 expect(fastify().initialConfig).type.toBe<InitialConfig>()
+const initialConfig = fastify({
+  maxRequestsPerSocket: 10,
+  requestTimeout: 1000,
+  handlerTimeout: 5000,
+  exposeHeadRoutes: false
+}).initialConfig
+expect(initialConfig.maxRequestsPerSocket).type.toBe<number | undefined>()
+expect(initialConfig.requestTimeout).type.toBe<number | undefined>()
+expect(initialConfig.handlerTimeout).type.toBe<number | undefined>()
+expect(initialConfig.exposeHeadRoutes).type.toBe<boolean | undefined>()
 
 // TODO: we accept wider types than find-my-way and it cannot be assign to a restricted types
 // expect<FastifyRouterOptions<RawServerDefault>>().type.toBeAssignableTo<

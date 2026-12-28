@@ -914,3 +914,86 @@ test('Reply#compileSerializationSchema omits absent metadata instead of passing 
 
   await fastify.inject({ path: '/', method: 'GET' })
 })
+
+// `kSchemaResponse[statusCode]` holds one serializer per media type when the
+// route declares a `content` map, not a single function. Without a content type
+// there is nothing to pick from that map, and neither method may treat the map
+// itself as a serializer.
+function getContentMapRoute () {
+  return {
+    schema: {
+      response: {
+        200: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                properties: { keep: { type: 'string' } }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+test('Reply#getSerializationFunction returns undefined for a content map without a content type', async t => {
+  t.plan(3)
+
+  const fastify = Fastify()
+  fastify.get('/', getContentMapRoute(), (req, reply) => {
+    // Documented to return a serialization function or `undefined`.
+    t.assert.strictEqual(reply.getSerializationFunction(200), undefined)
+    t.assert.strictEqual(reply.getSerializationFunction('200'), undefined)
+    t.assert.strictEqual(
+      typeof reply.getSerializationFunction(200, 'application/json'),
+      'function'
+    )
+
+    reply.send({ keep: 'world' })
+  })
+
+  await fastify.inject({ path: '/', method: 'GET' })
+})
+
+test('Reply#serializeInput throws a Fastify error for a content map without a content type', async t => {
+  t.plan(3)
+
+  const fastify = Fastify()
+  fastify.get('/', getContentMapRoute(), (req, reply) => {
+    t.assert.throws(
+      () => reply.serializeInput({ keep: 'world' }, 200),
+      err => err.code === 'FST_ERR_MISSING_SERIALIZATION_FN'
+    )
+    t.assert.throws(
+      () => reply.serializeInput({ keep: 'world' }, 200, 'text/plain'),
+      err => err.code === 'FST_ERR_MISSING_CONTENTTYPE_SERIALIZATION_FN'
+    )
+    t.assert.strictEqual(
+      reply.serializeInput({ keep: 'world' }, 200, 'application/json'),
+      JSON.stringify({ keep: 'world' })
+    )
+
+    reply.send({ keep: 'world' })
+  })
+
+  await fastify.inject({ path: '/', method: 'GET' })
+})
+
+test('a plain status schema is still returned and used by both methods', async t => {
+  t.plan(2)
+
+  const fastify = Fastify()
+  fastify.get('/', { schema: { response: { 200: getDefaultSchema() } } }, (req, reply) => {
+    t.assert.strictEqual(typeof reply.getSerializationFunction(200), 'function')
+    t.assert.strictEqual(
+      reply.serializeInput({ hello: 'world' }, 200),
+      JSON.stringify({ hello: 'world' })
+    )
+
+    reply.send({ hello: 'world' })
+  })
+
+  await fastify.inject({ path: '/', method: 'GET' })
+})

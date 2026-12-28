@@ -913,14 +913,51 @@ once the hint is sent or if an error occurs.
 ##### .then(fulfilled, rejected)
 <a id="then"></a>
 
-As the name suggests, a `Reply` object can be awaited upon, i.e. `await reply`
-will wait until the reply is sent. The `await` syntax calls the `reply.then()`.
+As the name suggests, a `Reply` object is thenable: `await reply` calls
+`reply.then()`. If the reply has not been sent yet, awaiting it waits for the
+underlying response stream to complete. If it is already marked as sent,
+fulfillment is immediate; this reflects Fastify's send lifecycle and does not
+guarantee that the client received the response data.
 
 `reply.then(fulfilled, rejected)` accepts two parameters:
 
-- `fulfilled` will be called when a response has been fully sent,
-- `rejected` will be called if the underlying stream had an error, e.g. the
-  socket has been destroyed.
+- `fulfilled` is called when the reply is marked as sent, or when the
+  underlying response stream completes successfully.
+- `rejected` is called if the underlying response stream has an error other
+  than `ERR_STREAM_PREMATURE_CLOSE`. If no rejection callback is provided,
+  Fastify logs the error when logging is enabled.
+
+Fastify treats a premature response close differently from a stream error.
+When the connection closes before the response is sent, Fastify ignores
+`ERR_STREAM_PREMATURE_CLOSE`. If the response has not already been sent, the
+`Reply` thenable may remain pending; the rejection callback is not called for
+this close. This can happen when a client disconnects during a streamed
+response.
+
+If you need to release application-owned resources when a client disconnects,
+listen for the raw response's `close` event. In HTTP/1.1, this event can follow
+normal completion or a premature connection close. For HTTP/2, Node emits it
+when the underlying stream terminates before `response.end()` is called or
+the response is able to flush.
+Check `reply.raw.writableEnded` to see whether `response.end()` was called; it
+does not indicate that data was flushed. `reply.raw.writableFinished` indicates
+handoff to the underlying system, not that the client received the data.
+
+```js
+const fs = require('node:fs')
+
+fastify.get('/stream', function (request, reply) {
+  const stream = fs.createReadStream('/path/to/file')
+
+  reply.raw.once('close', () => {
+    if (!reply.raw.writableEnded) {
+      stream.destroy()
+    }
+  })
+
+  return reply.send(stream)
+})
+```
 
 For more details, see:
 

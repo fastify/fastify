@@ -555,6 +555,11 @@ connections or Server-Sent Events streams that must be explicitly terminated for
 _It is unlikely you will need to use this hook_,
 use the [`onClose`](#onclose) for the most common case.
 
+All `preClose` hooks run even if one of them fails, so a failing hook cannot
+prevent the remaining hooks from releasing what would keep the server open.
+Once every hook has finished and the server has closed, `fastify.close()`
+rejects with the first failure, if any.
+
 ```js
 // callback style
 fastify.addHook('preClose', (done) => {

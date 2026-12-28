@@ -1357,3 +1357,224 @@ test('getDecorator should bind the function returned by a getter once', async t 
   t.assert.strictEqual(fastify.getDecorator('method')(), fastify)
   t.assert.strictEqual(calls, 1)
 })
+
+test('request decorators can be redefined in an encapsulated context', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  let accessorValue = 'outer'
+  fastify.decorateRequest('value', 'outer')
+  fastify.decorateRequest('valueToFn', 'outer')
+  fastify.decorateRequest('fnToValue', function () { return 'outer' })
+  fastify.decorateRequest('getter', { getter () { return 'outer' } })
+  fastify.decorateRequest('accessor', {
+    getter () { return accessorValue },
+    setter (value) { accessorValue = value }
+  })
+
+  fastify.register(async function (instance) {
+    instance.decorateRequest('value', 'inner')
+    instance.decorateRequest('valueToFn', function () { return 'inner' })
+    instance.decorateRequest('fnToValue', 'inner')
+    instance.decorateRequest('getter', 'inner')
+    instance.decorateRequest('accessor', 'inner')
+
+    // a second definition in the same context still throws
+    t.assert.throws(
+      () => instance.decorateRequest('value', 'again'),
+      (err) => err.code === 'FST_ERR_DEC_ALREADY_PRESENT'
+    )
+
+    instance.get('/inner', (req, reply) => {
+      // value decorators stay own properties of each request
+      t.assert.ok(Object.hasOwn(req, 'value'))
+      t.assert.ok(Object.hasOwn(req, 'fnToValue'))
+      reply.send({
+        value: req.value,
+        valueToFn: req.valueToFn(),
+        fnToValue: req.fnToValue,
+        getter: req.getter,
+        accessor: req.accessor
+      })
+    })
+  })
+
+  fastify.get('/outer', (req, reply) => {
+    reply.send({
+      value: req.value,
+      valueToFn: req.valueToFn,
+      fnToValue: req.fnToValue(),
+      getter: req.getter,
+      accessor: req.accessor
+    })
+  })
+
+  const inner = await fastify.inject('/inner')
+  t.assert.strictEqual(inner.statusCode, 200)
+  t.assert.deepStrictEqual(inner.json(), {
+    value: 'inner',
+    valueToFn: 'inner',
+    fnToValue: 'inner',
+    getter: 'inner',
+    accessor: 'inner'
+  })
+
+  const outer = await fastify.inject('/outer')
+  t.assert.strictEqual(outer.statusCode, 200)
+  t.assert.deepStrictEqual(outer.json(), {
+    value: 'outer',
+    valueToFn: 'outer',
+    fnToValue: 'outer',
+    getter: 'outer',
+    accessor: 'outer'
+  })
+})
+
+test('reply decorators can be redefined in an encapsulated context', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  let accessorValue = 'outer'
+  fastify.decorateReply('value', 'outer')
+  fastify.decorateReply('valueToFn', 'outer')
+  fastify.decorateReply('fnToValue', function () { return 'outer' })
+  fastify.decorateReply('getter', { getter () { return 'outer' } })
+  fastify.decorateReply('accessor', {
+    getter () { return accessorValue },
+    setter (value) { accessorValue = value }
+  })
+
+  fastify.register(async function (instance) {
+    instance.decorateReply('value', 'inner')
+    instance.decorateReply('valueToFn', function () { return 'inner' })
+    instance.decorateReply('fnToValue', 'inner')
+    instance.decorateReply('getter', 'inner')
+    instance.decorateReply('accessor', 'inner')
+
+    // a second definition in the same context still throws
+    t.assert.throws(
+      () => instance.decorateReply('value', 'again'),
+      (err) => err.code === 'FST_ERR_DEC_ALREADY_PRESENT'
+    )
+
+    instance.get('/inner', (req, reply) => {
+      // value decorators stay own properties of each reply
+      t.assert.ok(Object.hasOwn(reply, 'value'))
+      t.assert.ok(Object.hasOwn(reply, 'fnToValue'))
+      reply.send({
+        value: reply.value,
+        valueToFn: reply.valueToFn(),
+        fnToValue: reply.fnToValue,
+        getter: reply.getter,
+        accessor: reply.accessor
+      })
+    })
+  })
+
+  fastify.get('/outer', (req, reply) => {
+    reply.send({
+      value: reply.value,
+      valueToFn: reply.valueToFn,
+      fnToValue: reply.fnToValue(),
+      getter: reply.getter,
+      accessor: reply.accessor
+    })
+  })
+
+  const inner = await fastify.inject('/inner')
+  t.assert.strictEqual(inner.statusCode, 200)
+  t.assert.deepStrictEqual(inner.json(), {
+    value: 'inner',
+    valueToFn: 'inner',
+    fnToValue: 'inner',
+    getter: 'inner',
+    accessor: 'inner'
+  })
+
+  const outer = await fastify.inject('/outer')
+  t.assert.strictEqual(outer.statusCode, 200)
+  t.assert.deepStrictEqual(outer.json(), {
+    value: 'outer',
+    valueToFn: 'outer',
+    fnToValue: 'outer',
+    getter: 'outer',
+    accessor: 'outer'
+  })
+})
+
+test('redefined decorators are inherited from the nearest definition', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.decorateRequest('x', 'root')
+  fastify.decorateReply('x', 'root')
+
+  fastify.register(async function (child) {
+    child.decorateRequest('x', 'child')
+    child.decorateReply('x', 'child')
+
+    child.register(async function (grandchild) {
+      grandchild.decorateRequest('x', 'grandchild')
+      grandchild.decorateReply('x', 'grandchild')
+      grandchild.get('/grandchild', (req, reply) => ({ request: req.x, reply: reply.x }))
+    })
+
+    child.register(async function (inheritingGrandchild) {
+      inheritingGrandchild.get('/inheriting-grandchild', (req, reply) => ({ request: req.x, reply: reply.x }))
+    })
+
+    child.get('/child', (req, reply) => ({ request: req.x, reply: reply.x }))
+  })
+
+  fastify.register(async function (sibling) {
+    sibling.get('/sibling', (req, reply) => ({ request: req.x, reply: reply.x }))
+  })
+
+  fastify.get('/root', (req, reply) => ({ request: req.x, reply: reply.x }))
+
+  const expected = {
+    '/root': 'root',
+    '/child': 'child',
+    '/grandchild': 'grandchild',
+    '/inheriting-grandchild': 'child',
+    '/sibling': 'root'
+  }
+  for (const [url, value] of Object.entries(expected)) {
+    const res = await fastify.inject(url)
+    t.assert.deepStrictEqual(res.json(), { request: value, reply: value }, url)
+  }
+})
+
+test('redefined decorators are seen by has*Decorator, getDecorator and dependencies', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.decorateRequest('x', 'outer')
+  fastify.decorateReply('x', { getter () { return 'outer' } })
+
+  fastify.register(async function (instance) {
+    instance.decorateRequest('x', 'inner')
+    instance.decorateReply('x', 'inner')
+
+    t.assert.ok(instance.hasRequestDecorator('x'))
+    t.assert.ok(instance.hasReplyDecorator('x'))
+
+    // dependencies on the redefined decorators are satisfied
+    instance.decorateRequest('y', 'y', ['x'])
+    instance.decorateReply('y', 'y', ['x'])
+
+    instance.get('/', (req, reply) => ({
+      request: req.getDecorator('x'),
+      reply: reply.getDecorator('x'),
+      dependents: [req.y, reply.y]
+    }))
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), {
+    request: 'inner',
+    reply: 'inner',
+    dependents: ['y', 'y']
+  })
+})

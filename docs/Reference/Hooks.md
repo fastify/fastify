@@ -28,6 +28,7 @@ are Request/Reply hooks and application hooks:
   - [onClose](#onclose)
   - [preClose](#preclose)
   - [onRoute](#onroute)
+  - [onNotFoundHandler](#onnotfoundhandler)
   - [onRegister](#onregister)
 - [Scope](#scope)
 - [Route level hooks](#route-level-hooks)
@@ -424,6 +425,7 @@ You can hook into the application-lifecycle as well.
 - [onClose](#onclose)
 - [preClose](#preclose)
 - [onRoute](#onroute)
+- [onNotFoundHandler](#onnotfoundhandler)
 - [onRegister](#onregister)
 
 ### onReady
@@ -644,6 +646,24 @@ fastify.addHook('onRoute', function (routeOptions) {
 ```
 
 For more details, see this [issue](https://github.com/fastify/fastify/issues/4319).
+
+### onNotFoundHandler
+
+Runs synchronously when [`setNotFoundHandler`](./Server.md#setnotfoundhandler)
+registers a custom 404 handler. This hook is encapsulated. It receives a mutable
+options object containing `handler` and any `preValidation` and `preHandler`
+options supplied at registration. Fastify uses the resulting options to handle
+404 requests. The hook runs only for explicit custom handlers.
+
+```js
+fastify.addHook('onNotFoundHandler', (options) => {
+  const handler = options.handler
+  options.handler = function (request, reply) {
+    request.log.debug('Handling a missing route')
+    return handler.call(this, request, reply)
+  }
+})
+```
 
 ### onRegister
 <a id="on-register"></a>

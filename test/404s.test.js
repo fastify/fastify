@@ -7,6 +7,71 @@ const split = require('split2')
 const Fastify = require('..')
 const { getServerUrl } = require('./helper')
 
+test('onNotFoundHandler can wrap an encapsulated custom 404 handler', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  let registrations = 0
+  const preValidation = async (_request, reply) => {
+    reply.header('x-pre-validation', 'yes')
+  }
+  const preHandler = async (_request, reply) => {
+    reply.header('x-pre-handler', 'yes')
+  }
+  async function notFound (_request, reply) {
+    t.assert.strictEqual(this.prefix, '/custom')
+    return reply.code(404).send('custom 404')
+  }
+
+  fastify.addHook('onNotFoundHandler', function (options) {
+    registrations++
+    t.assert.strictEqual(this.prefix, '/custom')
+    t.assert.strictEqual(options.handler, notFound)
+    t.assert.strictEqual(options.preValidation, preValidation)
+    options.preHandler = preHandler
+    const handler = options.handler
+    options.handler = function (request, reply) {
+      reply.header('x-wrapped', 'yes')
+      return handler.call(this, request, reply)
+    }
+  })
+
+  fastify.get('/known', async () => 'known')
+  fastify.register(async function (instance) {
+    instance.setNotFoundHandler({ preValidation }, notFound)
+  }, { prefix: '/custom' })
+  fastify.register(async function (instance) {
+    instance.setNotFoundHandler()
+  }, { prefix: '/default' })
+
+  const response = await fastify.inject('/custom/missing')
+  t.assert.strictEqual(response.statusCode, 404)
+  t.assert.strictEqual(response.body, 'custom 404')
+  t.assert.strictEqual(response.headers['x-wrapped'], 'yes')
+  t.assert.strictEqual(response.headers['x-pre-validation'], 'yes')
+  t.assert.strictEqual(response.headers['x-pre-handler'], 'yes')
+  t.assert.strictEqual((await fastify.inject('/default/missing')).headers['x-wrapped'], undefined)
+  t.assert.strictEqual(registrations, 1)
+})
+
+test('onNotFoundHandler can wrap the handler-only form', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.addHook('onNotFoundHandler', (options) => {
+    const handler = options.handler
+    options.handler = function (request, reply) {
+      reply.header('x-wrapped', 'yes')
+      return handler.call(this, request, reply)
+    }
+  })
+  fastify.setNotFoundHandler(async (_request, reply) => reply.code(404).send('custom 404'))
+
+  const response = await fastify.inject('/missing')
+  t.assert.strictEqual(response.statusCode, 404)
+  t.assert.strictEqual(response.headers['x-wrapped'], 'yes')
+})
+
 test('default 404', async t => {
   t.plan(4)
 

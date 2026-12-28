@@ -478,6 +478,8 @@ test('LogController default output is unchanged for previously direct log lines'
   const request = { raw: { url: '/hello', method: 'GET' } }
   const cases = [
     ['onRequestAbortError', [err, request], 'error', [{ err }, 'onRequestAborted hook failed']],
+    ['onErrorHookError', [err, request], 'error', [{ err }, 'onError hook failed']],
+    ['onTimeoutHookError', [err, request], 'error', [{ err }, 'onTimeout hook failed']],
     ['replyAlreadySent', [err, request], 'warn', [{ err }]],
     ['headersAlreadySent', [err, request], 'warn', ['Reply was already sent, did you forget to "return reply" in the "/hello" (GET) route?']],
     ['replyThenRejection', [err, request], 'warn', ['unhandled rejection on reply.then']],

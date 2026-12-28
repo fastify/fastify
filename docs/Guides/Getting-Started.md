@@ -517,9 +517,14 @@ fastify.get('/', opts, async (request, reply) => {
   return { hello: 'world' }
 })
 ```
-By specifying a schema as shown, you can speed up serialization by a factor of
-2-3. This also helps to protect against leakage of potentially sensitive data,
-since Fastify will serialize only the data present in the response schema. Read
+By specifying a schema as shown, you control which fields are serialized, and
+for small objects you can typically speed up serialization by a factor of 2-3.
+Performance depends on the shape of the response, the serializer configuration
+(see [`schemaController.serializerOptions`](../Reference/Server.md#schema-controller-serializer-options))
+and the Node.js version, so benchmark representative payloads before relying on
+a schema for speed. This also helps to protect against leakage of potentially
+sensitive data, since Fastify will serialize only the data present in the
+response schema. Read
 [Validation and Serialization](../Reference/Validation-and-Serialization.md) to
 learn more.
 

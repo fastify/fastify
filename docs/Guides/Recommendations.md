@@ -296,8 +296,14 @@ These patterns can increase latency or reduce throughput in production:
 - Prefer Fastify plugins/hooks over generic middleware when possible. Fastify's
   middleware adapters work, but native integrations are typically better for
   performance-sensitive paths. See [Middleware](../Reference/Middleware.md).
-- Define response schemas to speed up JSON serialization. See
-  [Getting Started - Serialize your data](./Getting-Started.md#serialize-data).
+- Consider response schemas to control which fields are serialized. They can
+  also speed up JSON serialization, but the gain depends on the shape of the
+  response, the serializer configuration and the Node.js version. For
+  performance-sensitive routes, benchmark representative payloads on the
+  Node.js version you deploy. See
+  [Getting Started - Serialize your data](./Getting-Started.md#serialize-data)
+  and
+  [Server - `schemaController.serializerOptions`](../Reference/Server.md#schema-controller-serializer-options).
 - Keep Ajv `allErrors` disabled by default. Enable it only when detailed
   validation feedback is needed (for example, form-heavy APIs), and avoid it
   on latency-sensitive endpoints. When `allErrors: true` is enabled, validation

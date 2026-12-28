@@ -136,6 +136,7 @@ export declare class LogController {
     metadata: { router: { prettyPrint (): string } }
   ): void
   promiseRejectedAfterSent (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
+  handlerErrorDuringOnError (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
   headStreamError (error: Error, request: FastifyRequest, reply: FastifyReply, metadata?: LogMetadata): void
   onListenHookError (logger: FastifyBaseLogger, server: FastifyInstance, error: Error): void
   clientError (

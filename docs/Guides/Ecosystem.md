@@ -320,6 +320,9 @@ section.
   Providers.
 - [`fastify-guard`](https://github.com/hsynlms/fastify-guard) A Fastify plugin
   that protects endpoints by checking authenticated user roles and/or scopes.
+- [`fastify-gunsnprices`](https://github.com/gunsnprices/fastify-gunsnprices)
+  Parse gun and ammo product titles (brand, model, caliber, cost per round)
+  and normalize caliber names, with optional JSON routes.
 - [`fastify-healthcheck`](https://github.com/smartiniOnGitHub/fastify-healthcheck)
   Fastify plugin to serve a health check route and a probe script.
 - [`fastify-http-errors-enhanced`](https://github.com/ShogunPanda/fastify-http-errors-enhanced)

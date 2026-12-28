@@ -3,7 +3,7 @@
 const { test } = require('node:test')
 const Fastify = require('../fastify')
 const fs = require('node:fs')
-const { Readable } = require('node:stream')
+const { Readable, PassThrough } = require('node:stream')
 const { fetch: undiciFetch } = require('undici')
 const http = require('node:http')
 const { setTimeout: sleep } = require('node:timers/promises')
@@ -388,6 +388,38 @@ test('WebStream error after headers sent should destroy response', (t, done) => 
       res.resume()
     })
   })
+})
+
+test('awaiting a streaming reply shares response listeners', async (t) => {
+  const fastify = Fastify()
+  let listenerCounts
+
+  fastify.get('/', (request, reply) => {
+    const body = new PassThrough()
+    reply.send(body)
+    body.write('first chunk\n')
+
+    for (let i = 0; i < 4; i++) {
+      Promise.resolve(reply).then(() => {})
+    }
+
+    setImmediate(() => {
+      listenerCounts = {
+        close: reply.raw.listenerCount('close'),
+        end: reply.raw.listenerCount('end'),
+        finish: reply.raw.listenerCount('finish'),
+        error: reply.raw.listenerCount('error')
+      }
+      body.end('done\n')
+    })
+  })
+
+  const address = await fastify.listen({ port: 0, host: '127.0.0.1' })
+  t.after(() => fastify.close())
+  await fetch(address).then(res => res.text())
+
+  t.assert.ok(listenerCounts.close < 10)
+  t.assert.ok(listenerCounts.end < 10)
 })
 
 test('WebStream should cancel reader when response is destroyed', (t, done) => {

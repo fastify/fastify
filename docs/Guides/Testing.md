@@ -218,7 +218,7 @@ module.exports = buildFastify
 const { test } = require('node:test')
 const buildFastify = require('./app')
 
-test('GET `/` route', t => {
+test('GET `/` route', (t, done) => {
   t.plan(4)
 
   const fastify = buildFastify()
@@ -235,6 +235,7 @@ test('GET `/` route', t => {
     t.assert.strictEqual(response.statusCode, 200)
     t.assert.strictEqual(response.headers['content-type'], 'application/json; charset=utf-8')
     t.assert.deepStrictEqual(response.json(), { hello: 'world' })
+    done()
   })
 })
 ```

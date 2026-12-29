@@ -370,7 +370,9 @@ fastify.addHook('preHandler', async (request) => {
 
 By calling this function with a provided `schema` or `httpPart`, it returns a
 `validation` function to validate diverse inputs. It returns `undefined` if no
-validation function is found using the provided inputs.
+validation function is found using the provided inputs. When a route declares a
+`content` map for `schema.body`, passing `'body'` returns the validation
+function matching `request.mediaType`, or `undefined` if no entry matches.
 
 This function has an `errors` property. Errors encountered during the last
 validation are assigned to `errors`.
@@ -501,7 +503,11 @@ console.log(newValidate === validate) // false
 <a id="validate"></a>
 
 This function validates the input based on the provided schema or HTTP part. If
-both are provided, the `httpPart` parameter takes precedence.
+both are provided, the `httpPart` parameter takes precedence. When `httpPart`
+is `'body'` on a route declaring a `schema.body.content` map, the validator for
+`request.mediaType` is used; if no entry matches, the provided `schema` is
+compiled and used, or `FST_ERR_REQ_INVALID_VALIDATION_INVOCATION` is thrown if
+no schema was provided.
 
 If no validation function exists for a given `schema`, a new validation function
 will be compiled, forwarding the `httpPart` if provided. A schema compiled this

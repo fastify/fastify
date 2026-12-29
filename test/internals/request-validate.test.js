@@ -1400,3 +1400,149 @@ test('Nested Context', async subtest => {
     })
   })
 })
+
+test('content-keyed body schema with getValidationFunction and validateInput', async subtest => {
+  const contentBodySchema = {
+    body: {
+      content: {
+        'Application/JSON': {
+          schema: {
+            type: 'object',
+            required: ['hello'],
+            properties: {
+              hello: { type: 'string' }
+            }
+          }
+        },
+        'text/plain': {
+          schema: {
+            type: 'string',
+            minLength: 3
+          }
+        }
+      }
+    }
+  }
+
+  await subtest.test('resolves the validator matching request.mediaType', async t => {
+    const fastify = Fastify()
+    let jsonValidate
+    let textValidate
+
+    fastify.post('/', { schema: contentBodySchema }, (req, reply) => {
+      const validate = req.getValidationFunction('body')
+      t.assert.strictEqual(typeof validate, 'function')
+
+      if (req.mediaType === 'application/json') {
+        jsonValidate = validate
+        t.assert.strictEqual(validate({ hello: 'world' }), true)
+        t.assert.strictEqual(validate.errors, null)
+        t.assert.strictEqual(validate({ world: 'foo' }), false)
+        t.assert.ok(Array.isArray(validate.errors))
+
+        t.assert.strictEqual(req.validateInput({ hello: 'world' }, 'body'), true)
+        t.assert.strictEqual(req.validateInput({ world: 'foo' }, 'body'), false)
+        // httpPart takes precedence over an explicit schema when a validator exists
+        t.assert.strictEqual(
+          req.validateInput({ world: 'foo' }, { type: 'object' }, 'body'),
+          false
+        )
+      } else {
+        textValidate = validate
+        t.assert.strictEqual(validate('hello'), true)
+        t.assert.strictEqual(validate('no'), false)
+        t.assert.strictEqual(req.validateInput('hello', 'body'), true)
+        t.assert.strictEqual(req.validateInput('no', 'body'), false)
+      }
+
+      reply.send({ ok: true })
+    })
+
+    const jsonRes = await fastify.inject({
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      payload: { hello: 'world' }
+    })
+    t.assert.strictEqual(jsonRes.statusCode, 200)
+
+    const textRes = await fastify.inject({
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': 'text/plain' },
+      payload: 'hello'
+    })
+    t.assert.strictEqual(textRes.statusCode, 200)
+    t.assert.notStrictEqual(jsonValidate, textValidate)
+  })
+
+  await subtest.test('returns undefined and throws FST_ERR_REQ_INVALID_VALIDATION_INVOCATION when request has no content-type', async t => {
+    const fastify = Fastify()
+
+    fastify.post('/', { schema: contentBodySchema }, (req, reply) => {
+      t.assert.strictEqual(req.getValidationFunction('body'), undefined)
+      t.assert.throws(
+        () => req.validateInput({ hello: 'world' }, 'body'),
+        { code: 'FST_ERR_REQ_INVALID_VALIDATION_INVOCATION' }
+      )
+      // When no media-type validator matches, an explicit fallback schema is compiled and used
+      t.assert.strictEqual(req.validateInput({ hello: 'world' }, defaultSchema, 'body'), true)
+      t.assert.strictEqual(req.validateInput({ world: 'foo' }, defaultSchema, 'body'), false)
+
+      reply.send({ ok: true })
+    })
+
+    const res = await fastify.inject({
+      method: 'POST',
+      url: '/'
+    })
+    t.assert.strictEqual(res.statusCode, 200)
+  })
+
+  await subtest.test('returns undefined and throws FST_ERR_REQ_INVALID_VALIDATION_INVOCATION when request mediaType is not in content map', async t => {
+    const fastify = Fastify()
+
+    fastify.post('/', {
+      schema: contentBodySchema,
+      onRequest (req, reply, done) {
+        t.assert.strictEqual(req.getValidationFunction('body'), undefined)
+        t.assert.throws(
+          () => req.validateInput('<hello/>', 'body'),
+          { code: 'FST_ERR_REQ_INVALID_VALIDATION_INVOCATION' }
+        )
+        t.assert.strictEqual(req.validateInput({ hello: 'world' }, defaultSchema, 'body'), true)
+        done()
+      }
+    }, (req, reply) => {
+      reply.send({ ok: true })
+    })
+
+    const res = await fastify.inject({
+      method: 'POST',
+      url: '/',
+      headers: { 'content-type': 'application/xml' },
+      payload: '<hello/>'
+    })
+    t.assert.strictEqual(res.statusCode, 415)
+  })
+
+  await subtest.test('ignores unknown and prototype httpPart names', async t => {
+    const fastify = Fastify()
+
+    fastify.get('/', (req, reply) => {
+      t.assert.strictEqual(req.getValidationFunction('unknown'), undefined)
+      t.assert.strictEqual(req.getValidationFunction('toString'), undefined)
+      t.assert.throws(
+        () => req.validateInput({}, 'toString'),
+        { code: 'FST_ERR_REQ_INVALID_VALIDATION_INVOCATION' }
+      )
+      reply.send({ ok: true })
+    })
+
+    const res = await fastify.inject({
+      method: 'GET',
+      url: '/'
+    })
+    t.assert.strictEqual(res.statusCode, 200)
+  })
+})

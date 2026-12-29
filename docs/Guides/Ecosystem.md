@@ -238,6 +238,9 @@ section.
   validation, ZIP bomb protection, size limits, and optional YARA.
 - [`@punkish/fastify-better-sqlite3`](https://github.com/punkish/fastify-better-sqlite3)
   Plugin for better-sqlite3.
+- [`@rapidoc/fastify`](https://github.com/rapi-doc/RapiDoc/tree/master/packages/rapidoc-fastify)
+  Interactive OpenAPI reference with a console to try requests, served by
+  your Fastify app with RapiDoc.
 - [`@scalar/fastify-api-reference`](https://github.com/scalar/scalar/tree/main/integrations/fastify)
   Beautiful OpenAPI/Swagger API references for Fastify
 - [`@stitchapi/fastify`](https://github.com/rejifald/StitchAPI/tree/main/packages/fastify)

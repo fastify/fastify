@@ -369,6 +369,9 @@ section.
   Add `additionalProperties: false` by default to your JSON Schemas.
 - [`fastify-no-icon`](https://github.com/jsumners/fastify-no-icon) Plugin to
   eliminate thrown errors for `/favicon.ico` requests.
+- [`fastify-nodecode`](https://github.com/nodecode-ai/fastify-nodecode) Nodecode
+  Cyber v1 plugin: adds a `nodecode.chat()` decorator over the OpenAI-compatible
+  chat completions endpoint.
 
 - [`fastify-opaque-apake`](https://github.com/squirrelchat/fastify-opaque-apake)
   A Fastify plugin to implement the OPAQUE aPAKE protocol. Uses

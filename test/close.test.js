@@ -777,3 +777,36 @@ test('does not destroy connections with in-flight requests (default options)', a
   t.assert.strictEqual(response.statusCode, 200)
   t.assert.deepStrictEqual(await response.body.json(), { hello: 'world' })
 })
+
+test('preClose hooks all run after a failure and close rejects with the first error', async t => {
+  const fastify = Fastify()
+  const calls = []
+
+  fastify.addHook('preClose', async () => {
+    calls.push('async throw')
+    throw new Error('first preClose failed')
+  })
+  fastify.addHook('preClose', function (done) {
+    calls.push('callback error')
+    done(new Error('second preClose failed'))
+  })
+  fastify.addHook('preClose', async () => {
+    calls.push('sync throw')
+    throw new Error('third preClose failed')
+  })
+  fastify.addHook('preClose', async () => {
+    calls.push('last parent')
+  })
+  fastify.register(async function (child) {
+    child.addHook('preClose', async () => {
+      calls.push('child')
+    })
+  })
+
+  await fastify.ready()
+  await t.assert.rejects(fastify.close(), /first preClose failed/)
+  t.assert.ok(calls.includes('callback error'))
+  t.assert.ok(calls.includes('sync throw'))
+  t.assert.ok(calls.includes('last parent'))
+  t.assert.ok(calls.includes('child'))
+})

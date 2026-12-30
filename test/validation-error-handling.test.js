@@ -952,3 +952,33 @@ describe('sync and async must work in the same way', () => {
     t.assert.deepStrictEqual(response.json(), { error: 'Custom validation failed' })
   })
 })
+
+describe('a schemaErrorFormatter that fails replies with a 500', () => {
+  const formatters = {
+    'throws an error': () => { throw new Error('formatter failed') },
+    'throws undefined': () => { throw undefined }, // eslint-disable-line no-throw-literal
+    'returns undefined': () => {}
+  }
+  const hooks = {
+    'no hook': undefined,
+    'sync hook': (request, reply, done) => { done() },
+    'deferred callback hook': (request, reply, done) => { setImmediate(done) },
+    'async hook': async () => {}
+  }
+
+  for (const [formatterName, schemaErrorFormatter] of Object.entries(formatters)) {
+    for (const [hookName, preValidation] of Object.entries(hooks)) {
+      test(`${formatterName}, ${hookName}`, { timeout: 2000 }, async t => {
+        t.plan(1)
+        const fastify = Fastify()
+
+        fastify.post('/', { schema, schemaErrorFormatter, preValidation }, async () => {
+          t.assert.fail('handler must not run')
+        })
+
+        const response = await fastify.inject({ method: 'POST', url: '/', payload: {} })
+        t.assert.strictEqual(response.statusCode, 500)
+      })
+    }
+  }
+})

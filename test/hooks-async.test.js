@@ -813,6 +813,21 @@ describe('Should log a warning if is an async function with `done`', () => {
   })
 })
 
+test('onRequestAbort accepts async hooks without a done argument', t => {
+  const fastify = Fastify()
+
+  fastify.addHook('onRequestAbort', async () => {})
+  fastify.get('/', {
+    onRequestAbort: [
+      async () => {},
+      async (...args) => {},
+      async (request) => {}
+    ]
+  }, async () => 'ok')
+
+  t.assert.ok(fastify)
+})
+
 test('early termination, onRequest async', async t => {
   const app = Fastify()
 

@@ -996,3 +996,44 @@ test('calls onRoute only once when prefixing', async t => {
 
   t.assert.deepStrictEqual(onRouteCalled, 1)
 })
+
+test('registers only /prefix/ with a / route when the prefix ends with a slash - prefixTrailingSlash: "slash"', async (t) => {
+  t.plan(3)
+  const fastify = Fastify()
+
+  fastify.register(async (api) => {
+    api.get('/', { prefixTrailingSlash: 'slash' }, async () => 'root')
+  }, { prefix: '/v1/' })
+
+  await fastify.ready()
+  t.after(() => fastify.close())
+
+  const root = await fastify.inject({ method: 'GET', url: '/v1/' })
+  t.assert.strictEqual(root.statusCode, 200)
+  t.assert.strictEqual(root.payload, 'root')
+
+  const doubleSlash = await fastify.inject({ method: 'GET', url: '/v1//' })
+  t.assert.strictEqual(doubleSlash.statusCode, 404)
+})
+
+test('registers only /prefix/ with a / route when the prefix ends with a slash - prefixTrailingSlash: "both" (default)', async (t) => {
+  t.plan(4)
+  const fastify = Fastify()
+
+  fastify.register(async (api) => {
+    api.get('/', async () => 'root')
+  }, { prefix: '/v1/' })
+
+  await fastify.ready()
+  t.after(() => fastify.close())
+
+  const root = await fastify.inject({ method: 'GET', url: '/v1/' })
+  t.assert.strictEqual(root.statusCode, 200)
+  t.assert.strictEqual(root.payload, 'root')
+
+  const head = await fastify.inject({ method: 'HEAD', url: '/v1/' })
+  t.assert.strictEqual(head.statusCode, 200)
+
+  const doubleSlash = await fastify.inject({ method: 'GET', url: '/v1//' })
+  t.assert.strictEqual(doubleSlash.statusCode, 404)
+})

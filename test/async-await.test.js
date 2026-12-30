@@ -6,6 +6,7 @@ const split = require('split2')
 const pino = require('pino')
 const { sleep } = require('./helper')
 const statusCodes = require('node:http').STATUS_CODES
+const { PassThrough } = require('node:stream')
 
 const opts = {
   schema: {
@@ -702,4 +703,29 @@ test('customErrorHandler should accept return value', (t, done) => {
 test('await self', async t => {
   const app = Fastify()
   t.assert.strictEqual(await app, app)
+})
+
+test('awaiting a streaming reply multiple times does not add listeners', async t => {
+  const fastify = Fastify()
+  const body = new PassThrough()
+  let before
+  let after
+
+  fastify.get('/', (request, reply) => {
+    reply.send(body)
+    const counts = () => ['close', 'end', 'finish', 'error'].map(event => reply.raw.listenerCount(event))
+    before = counts()
+    for (let i = 0; i < 4; i++) {
+      Promise.resolve(reply).then(() => {})
+    }
+    after = counts()
+  })
+
+  const address = await fastify.listen({ port: 0 })
+  const responsePromise = fetch(address)
+  setImmediate(() => body.end('done\n'))
+  const response = await responsePromise
+  t.assert.strictEqual(await response.text(), 'done\n')
+  t.assert.deepStrictEqual(after, before)
+  await fastify.close()
 })

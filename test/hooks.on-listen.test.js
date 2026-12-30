@@ -1160,3 +1160,58 @@ test('onListen hooks do not block /2', async t => {
     port: 0
   })
 })
+
+test('async onListen ignores resolved return values', async t => {
+  const logs = []
+  const order = []
+  const allHooksDone = Promise.withResolvers()
+
+  const fastify = Fastify({
+    forceCloseConnections: false,
+    logger: {
+      level: 'warn',
+      stream: {
+        write (chunk) {
+          logs.push(JSON.parse(chunk))
+        }
+      }
+    }
+  })
+  t.after(() => fastify.close())
+
+  fastify.addHook('onListen', async function () {
+    order.push(1)
+    return 'ok'
+  })
+
+  fastify.addHook('onListen', function () {
+    order.push(2)
+    return Promise.resolve({ ready: true })
+  })
+
+  fastify.addHook('onListen', async function () {
+    order.push(3)
+    return 42
+  })
+
+  fastify.register(async child => {
+    child.addHook('onListen', async function () {
+      order.push(4)
+      return true
+    })
+
+    child.addHook('onListen', async function () {
+      order.push(5)
+      allHooksDone.resolve()
+    })
+  })
+
+  await fastify.listen({
+    host: localhost,
+    port: 0
+  })
+  await allHooksDone.promise
+
+  t.assert.deepStrictEqual(order, [1, 2, 3, 4, 5])
+  t.assert.deepStrictEqual(logs, [])
+})

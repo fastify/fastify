@@ -665,6 +665,42 @@ test('preClose async', async t => {
   await fastify.close()
 })
 
+test('preClose async ignores resolved return values', async t => {
+  const fastify = Fastify()
+  const order = []
+
+  fastify.addHook('preClose', async () => {
+    order.push(1)
+    return 'ok'
+  })
+
+  fastify.addHook('preClose', () => {
+    order.push(2)
+    return Promise.resolve({ closed: true })
+  })
+
+  fastify.addHook('preClose', async () => {
+    order.push(3)
+    return 42
+  })
+
+  fastify.register(async child => {
+    child.addHook('preClose', async () => {
+      order.push(4)
+      return true
+    })
+  })
+
+  fastify.addHook('onClose', async () => {
+    order.push(5)
+  })
+
+  await fastify.ready()
+  await fastify.close()
+
+  t.assert.deepStrictEqual(order, [1, 2, 3, 4, 5])
+})
+
 test('preClose runs exactly once with a child plugin', async t => {
   t.plan(1)
   const fastify = Fastify()

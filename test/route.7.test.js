@@ -1,6 +1,7 @@
 'use strict'
 
 const stream = require('node:stream')
+const http = require('node:http')
 const { ReadableStream } = require('node:stream/web')
 const split = require('split2')
 const { test } = require('node:test')
@@ -690,4 +691,50 @@ test('HEAD route with body schema should throw - shorthand', t => {
     }
     )
   }, createError('FST_ERR_ROUTE_BODY_VALIDATION_SCHEMA_NOT_SUPPORTED', 'Body validation schema for HEAD:/shouldThrow2 route is not supported!')())
+})
+
+test('GET web stream logs ReadableStream.cancel() error when the response is destroyed', (t, done) => {
+  const logStream = split(JSON.parse)
+  const fastify = Fastify({
+    logger: {
+      stream: logStream,
+      level: 'warn'
+    }
+  })
+
+  fastify.get('/web-stream', (req, reply) => {
+    const webStream = new ReadableStream({
+      start (controller) {
+        controller.enqueue(new TextEncoder().encode('first chunk'))
+      },
+      cancel () {
+        throw new Error('cancel failed')
+      }
+    })
+    setTimeout(() => reply.raw.destroy(), 50)
+    return webStream
+  })
+
+  let logged = false
+  logStream.on('data', line => {
+    if (line.msg === 'response terminated with an error with headers already sent') {
+      logged = true
+      t.assert.strictEqual(line.err.message, 'cancel failed')
+      t.assert.strictEqual(line.level, 40)
+      setImmediate(() => {
+        t.assert.ok(logged)
+        fastify.close().then(() => done())
+      })
+    }
+  })
+
+  fastify.listen({ port: 0 }, (err, address) => {
+    t.assert.ifError(err)
+    const url = new URL(address)
+    const req = http.request({ hostname: url.hostname, port: url.port, path: '/web-stream' }, res => {
+      res.resume()
+    })
+    req.on('error', () => {})
+    req.end()
+  })
 })

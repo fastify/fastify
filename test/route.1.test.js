@@ -9,7 +9,7 @@ const {
 const { getServerUrl } = require('./helper')
 
 test('route', async t => {
-  t.plan(10)
+  t.plan(11)
 
   await t.test('route - get', async (t) => {
     t.plan(4)
@@ -165,6 +165,20 @@ test('route', async t => {
       fastify.route({
         method: ['GET', 1],
         url: '/invalid-method',
+        handler: function (req, reply) {
+          reply.send({ hello: 'world' })
+        }
+      }), new FST_ERR_ROUTE_METHOD_INVALID())
+  })
+
+  t.test('Add an empty array of methods per route', t => {
+    t.plan(1)
+
+    const fastify = Fastify()
+    t.assert.throws(() =>
+      fastify.route({
+        method: [],
+        url: '/empty-method',
         handler: function (req, reply) {
           reply.send({ hello: 'world' })
         }

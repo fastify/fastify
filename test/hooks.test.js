@@ -3704,3 +3704,29 @@ test('socket._meta and timeout listener are cleared on reply.hijack() when onTim
   )
   t.assert.strictEqual(hasFastifyTimeoutListenerAfterHijack, false, 'Fastify timeout listener must be removed after reply.hijack()')
 })
+
+test('synchronous throw of undefined or null in lifecycle hooks stops the request', async t => {
+  for (const value of [undefined, null]) {
+    for (const hookName of ['onRequest', 'preParsing', 'preHandler', 'onSend']) {
+      const fastify = Fastify()
+      let handlerRan = false
+      fastify.get('/', {
+        [hookName]: () => {
+          throw value
+        }
+      }, () => {
+        handlerRan = true
+        return 'ok'
+      })
+
+      const res = await fastify.inject('/')
+      const label = `${hookName} with ${String(value)}`
+      t.assert.strictEqual(res.statusCode, 500, label)
+      t.assert.strictEqual(res.json().code, 'FST_ERR_SEND_UNDEFINED_ERR', label)
+      if (hookName === 'onRequest' || hookName === 'preHandler') {
+        t.assert.strictEqual(handlerRan, false, label)
+      }
+      await fastify.close()
+    }
+  }
+})

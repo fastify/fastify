@@ -82,6 +82,7 @@ test('handler function - reply', t => {
     t.assert.ok(true)
   }
   res.writeHead = () => {}
+  res.removeHeader = () => {}
   const context = {
     handler: (req, reply) => {
       t.assert.strictEqual(typeof reply, 'object')

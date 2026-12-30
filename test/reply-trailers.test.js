@@ -454,7 +454,7 @@ describe('trailer handler counter', () => {
       t.assert.ifError(error)
       t.assert.strictEqual(res.statusCode, 200)
       t.assert.strictEqual(res.headers['transfer-encoding'], 'chunked')
-      t.assert.strictEqual(res.headers.trailer, 'return-early content-md5')
+      t.assert.strictEqual(res.headers.trailer, 'return-early, content-md5')
       t.assert.strictEqual(res.trailers['return-early'], 'return')
       t.assert.strictEqual(res.trailers['content-md5'], md5)
       t.assert.ok(!res.headers['content-length'])
@@ -488,7 +488,7 @@ describe('trailer handler counter', () => {
       t.assert.ifError(error)
       t.assert.strictEqual(res.statusCode, 200)
       t.assert.strictEqual(res.headers['transfer-encoding'], 'chunked')
-      t.assert.strictEqual(res.headers.trailer, 'return-early content-md5')
+      t.assert.strictEqual(res.headers.trailer, 'return-early, content-md5')
       t.assert.strictEqual(res.trailers['return-early'], 'return')
       t.assert.strictEqual(res.trailers['content-md5'], md5)
       t.assert.ok(!res.headers['content-length'])
@@ -518,7 +518,7 @@ describe('trailer handler counter', () => {
       t.assert.ifError(error)
       t.assert.strictEqual(res.statusCode, 200)
       t.assert.strictEqual(res.headers['transfer-encoding'], 'chunked')
-      t.assert.strictEqual(res.headers.trailer, 'async mixed')
+      t.assert.strictEqual(res.headers.trailer, 'async, mixed')
       t.assert.strictEqual(res.trailers.async, 'async')
       t.assert.strictEqual(res.trailers.mixed, 'correct')
       t.assert.ok(!res.headers['content-length'])
@@ -757,5 +757,29 @@ test('throw error when trailer header value is not function', (t, testDone) => {
     t.assert.ifError(error)
     t.assert.strictEqual(res.statusCode, 200)
     testDone()
+  })
+})
+
+test('trailer header should be a comma-separated list of the registered trailers', async t => {
+  t.plan(3)
+
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  fastify.get('/', function (request, reply) {
+    reply.trailer('ETag', async () => 'custom-etag')
+    reply.trailer('X-Removed', async () => 'removed')
+    reply.trailer('Server-Timing', async () => 'db;dur=53')
+    reply.removeTrailer('X-Removed')
+    reply.send('hello')
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  // https://www.rfc-editor.org/rfc/rfc9110.html#section-6.6.2
+  t.assert.strictEqual(res.headers.trailer, 'etag, server-timing')
+  t.assert.deepStrictEqual({ ...res.trailers }, {
+    etag: 'custom-etag',
+    'server-timing': 'db;dur=53'
   })
 })

@@ -432,6 +432,11 @@ headers `connection`, `keep-alive`, `proxy-connection`, `te`,
 other than `identity`, its `content-length` is not copied either, and Node.js
 frames the body itself.
 
+A `1xx` or `204` reply never sends a `content-type` or `content-length`, even
+when one was set by the handler, a hook or a forwarded `Response`, as
+[RFC 9110 §8.6](https://www.rfc-editor.org/rfc/rfc9110.html#section-8.6)
+requires. A `304` may keep its `content-length`.
+
 > ⚠ Warning:
 > `fetch()` decodes compressed upstream bodies but keeps the upstream
 > `content-encoding` header. Before forwarding a `fetch()` result, remove that

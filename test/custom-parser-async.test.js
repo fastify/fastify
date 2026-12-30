@@ -57,3 +57,33 @@ test('contentTypeParser should add a custom async parser', async t => {
     t.assert.deepStrictEqual(await result.json(), { hello: 'world' })
   })
 })
+
+test('a content type parser that fails without an error does not run the handler', async t => {
+  const parsers = {
+    'async, undefined': () => Promise.reject(), // eslint-disable-line prefer-promise-reject-errors
+    'async, null': () => Promise.reject(null), // eslint-disable-line prefer-promise-reject-errors
+    'sync, undefined': () => { throw undefined }, // eslint-disable-line no-throw-literal
+    'sync, null': () => { throw null } // eslint-disable-line no-throw-literal
+  }
+
+  for (const [name, parser] of Object.entries(parsers)) {
+    for (const parseAs of [undefined, 'string', 'buffer']) {
+      await t.test(`${name}, parseAs ${parseAs}`, async t => {
+        t.plan(2)
+        const fastify = Fastify()
+
+        fastify.addContentTypeParser('application/jsoff', { parseAs }, parser)
+        fastify.post('/', async () => { t.assert.fail('handler must not run') })
+
+        const response = await fastify.inject({
+          method: 'POST',
+          url: '/',
+          headers: { 'content-type': 'application/jsoff' },
+          payload: '{}'
+        })
+        t.assert.strictEqual(response.statusCode, 500)
+        t.assert.strictEqual(response.json().code, 'FST_ERR_SEND_UNDEFINED_ERR')
+      })
+    }
+  }
+})

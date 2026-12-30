@@ -419,3 +419,35 @@ test('do not crash with error in follow up onReady hook', async t => {
 
   await t.assert.rejects(fastify.ready())
 })
+
+test('async onReady ignores resolved return values', async t => {
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+  const order = []
+
+  fastify.addHook('onReady', async function () {
+    order.push(1)
+    return 'ok'
+  })
+
+  fastify.addHook('onReady', function () {
+    order.push(2)
+    return Promise.resolve({ initialized: true })
+  })
+
+  fastify.addHook('onReady', async function () {
+    order.push(3)
+    return 42
+  })
+
+  fastify.register(async child => {
+    child.addHook('onReady', async function () {
+      order.push(4)
+      return true
+    })
+  })
+
+  const instance = await fastify.ready()
+  t.assert.strictEqual(instance, fastify)
+  t.assert.deepStrictEqual(order, [1, 2, 3, 4])
+})

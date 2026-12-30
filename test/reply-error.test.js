@@ -930,3 +930,29 @@ test('fallback error handler aborts the response when writeHead throws ERR_HTTP_
   // The server must not have crashed.
   t.assert.strictEqual(app.server.listening, true)
 })
+
+test('an error with null headers keeps its status code and message', async t => {
+  t.plan(6)
+  const fastify = Fastify()
+  t.after(() => fastify.close())
+
+  function createError (statusCode) {
+    const error = new Error('kaboom')
+    error.headers = null
+    if (statusCode !== undefined) error.statusCode = statusCode
+    return error
+  }
+
+  fastify.get('/status', async () => { throw createError(404) })
+  fastify.get('/no-status', async () => { throw createError() })
+  fastify.register(async instance => {
+    instance.setErrorHandler((error, request, reply) => { reply.send(error) })
+    instance.get('/custom-handler', async () => { throw createError(404) })
+  })
+
+  for (const [url, statusCode] of [['/status', 404], ['/no-status', 500], ['/custom-handler', 404]]) {
+    const res = await fastify.inject(url)
+    t.assert.strictEqual(res.statusCode, statusCode, url)
+    t.assert.strictEqual(res.json().message, 'kaboom', url)
+  }
+})

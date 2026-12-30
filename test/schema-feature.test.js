@@ -2326,6 +2326,93 @@ test('setSchemaController: custom validator instance should not mutate headers s
   await fastify.ready()
 })
 
+test('setSchemaController: custom validator factory receives a plain headers schema unchanged', async t => {
+  t.plan(2)
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  const headers = {
+    type: 'object',
+    properties: { 'X-Foo': { type: 'string' } }
+  }
+
+  fastify.register(async instance => {
+    instance.setSchemaController({
+      compilersFactory: {
+        buildValidator: () => ({ schema }) => {
+          t.assert.deepStrictEqual(schema, headers)
+          return () => true
+        }
+      }
+    })
+
+    // the nested context inherits the custom validator factory
+    instance.register(async nested => {
+      nested.get('/nested', { schema: { headers } }, () => {})
+    })
+
+    instance.get('/', { schema: { headers } }, () => {})
+  })
+
+  await fastify.ready()
+})
+
+test('setSchemaController: custom serializer factory is called for each httpStatus', async t => {
+  t.plan(2)
+  const fastify = Fastify()
+  const schema = { type: 'object' }
+
+  fastify.register(async instance => {
+    instance.setSchemaController({
+      compilersFactory: {
+        buildSerializer: () => ({ httpStatus }) => () => `serialized for ${httpStatus}`
+      }
+    })
+
+    instance.get('/', (req, reply) => {
+      reply.send([
+        reply.compileSerializationSchema(schema, '200')({}),
+        reply.compileSerializationSchema(schema, '404')({})
+      ])
+    })
+  })
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), ['serialized for 200', 'serialized for 404'])
+})
+
+test('setSchemaController: only a context that sets a compiler factory is flagged as custom', async t => {
+  t.plan(3)
+  const fastify = Fastify({ exposeHeadRoutes: false })
+  const headers = {
+    type: 'object',
+    required: ['X-Foo'],
+    properties: { 'X-Foo': { type: 'string' } }
+  }
+
+  fastify.register(async instance => {
+    // buildValidator is not set, so the default validator is still in use and
+    // the header names must keep being lowercased for it
+    instance.setSchemaController({
+      compilersFactory: {
+        buildSerializer: () => () => JSON.stringify
+      }
+    })
+    instance.get('/serializer', { schema: { headers } }, async () => 'ok')
+  })
+
+  fastify.register(async instance => {
+    instance.setSchemaController({ validatorOptions: { customOptions: { coerceTypes: false } } })
+    instance.get('/options', { schema: { headers } }, async () => 'ok')
+  })
+
+  fastify.get('/', { schema: { headers } }, async () => 'ok')
+
+  for (const url of ['/serializer', '/options', '/']) {
+    const res = await fastify.inject({ url, headers: { 'X-Foo': 'bar' } })
+    t.assert.strictEqual(res.statusCode, 200, url)
+  }
+})
+
 test('setSchemaController: validatorOptions.onCreate is isolated per encapsulated plugin', async t => {
   const fastify = Fastify()
 

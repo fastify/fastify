@@ -952,3 +952,28 @@ describe('sync and async must work in the same way', () => {
     t.assert.deepStrictEqual(response.json(), { error: 'Custom validation failed' })
   })
 })
+
+test('an async validator that rejects with a falsy value rejects the request', async t => {
+  for (const part of ['params', 'body', 'querystring', 'headers']) {
+    for (const reason of [undefined, null, false, 0, '']) {
+      await t.test(`${part}, ${JSON.stringify(reason)}`, async t => {
+        t.plan(2)
+        const fastify = Fastify()
+
+        fastify.post('/:id', {
+          schema: { [part]: { type: 'object' } },
+          validatorCompiler: () => () => Promise.reject(reason)
+        }, async () => { t.assert.fail('handler must not run') })
+
+        const response = await fastify.inject({ method: 'POST', url: '/1', payload: {} })
+        t.assert.strictEqual(response.statusCode, 400)
+        t.assert.deepStrictEqual(response.json(), {
+          statusCode: 400,
+          code: 'FST_ERR_VALIDATION',
+          error: 'Bad Request',
+          message: `${part === 'querystring' ? 'query' : part} failed validation`
+        })
+      })
+    }
+  }
+})

@@ -62,22 +62,54 @@ test('validate skips a body without a matching content-type schema', t => {
   t.assert.strictEqual(validation.validate(context, request), false)
 })
 
-test('validate skips the body when the request has no media type', t => {
+test('validate validates an absent body against the listed content schemas when the request has no media type', t => {
+  // A request without a media type has no body: the absent body is validated
+  // (as `null`) against the listed content schemas and passes when at least
+  // one of them accepts it. There is no key lookup by media type here, so a
+  // missing media type cannot select a schema. See
+  // https://github.com/fastify/fastify/issues/7038
+  const rejectingValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    rejectingValidator.errors = [{ message: 'must be object' }]
+    return false
+  }
   const context = {
     [symbols.bodySchema]: {
-      'application/json': () => true,
-      // A key that `request.mediaType` would be coerced to without the guard.
-      undefined: () => t.assert.fail('a missing media type must not select a schema')
+      'application/json': rejectingValidator,
+      'text/plain': (data) => {
+        t.assert.strictEqual(data, null)
+        return true
+      }
     }
   }
-  const request = {
-    mediaType: undefined,
-    get body () {
-      t.assert.fail('a request without a media type has no body to read')
-    }
-  }
+  const request = { mediaType: undefined, body: undefined }
 
   t.assert.strictEqual(validation.validate(context, request), false)
+})
+
+test('validate rejects an absent body when no listed content schema accepts it', t => {
+  const rejectingValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    rejectingValidator.errors = [{ message: 'must be object' }]
+    return false
+  }
+  const context = {
+    [symbols.bodySchema]: {
+      'application/json': rejectingValidator
+    },
+    schemaErrorFormatter: (errors) => {
+      const error = new Error('body must be object')
+      error.validation = errors
+      return error
+    }
+  }
+  const request = { mediaType: undefined, body: undefined }
+
+  const result = validation.validate(context, request)
+  t.assert.ok(result instanceof Error)
+  t.assert.strictEqual(result.statusCode, 400)
+  t.assert.strictEqual(result.code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(result.validationContext, 'body')
 })
 
 test('validate passes null for an undefined request part and preserves other values', t => {

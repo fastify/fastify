@@ -220,6 +220,26 @@ test('Return an error if options do not match the validation schema', t => {
   }
 })
 
+test('Return an error if onProtoPoisoning or onConstructorPoisoning is not a documented value', t => {
+  t.plan(8)
+
+  for (const option of ['onProtoPoisoning', 'onConstructorPoisoning']) {
+    t.assert.throws(
+      () => Fastify({ [option]: 'errror' }),
+      {
+        code: 'FST_ERR_INIT_OPTS_INVALID',
+        message: 'Invalid initialization options: \'["must be equal to one of the allowed values"]\''
+      }
+    )
+  }
+
+  for (const value of ['error', 'remove', 'ignore']) {
+    const fastify = Fastify({ onProtoPoisoning: value, onConstructorPoisoning: value })
+    t.assert.strictEqual(fastify.initialConfig.onProtoPoisoning, value)
+    t.assert.strictEqual(fastify.initialConfig.onConstructorPoisoning, value)
+  }
+})
+
 test('Original options must not be frozen', t => {
   t.plan(4)
 

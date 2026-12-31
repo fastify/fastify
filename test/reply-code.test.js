@@ -215,3 +215,31 @@ test('code should handle onSend hook on 204', (t, done) => {
     done()
   })
 })
+
+test('bodyless 204 reply removes content-type and content-length without a payload', async t => {
+  const fastify = Fastify()
+
+  fastify.get('/header', function (request, reply) {
+    reply.code(204)
+      .header('content-type', 'text/plain')
+      .header('content-length', '5')
+      .send()
+  })
+
+  fastify.get('/response', function () {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'content-type': 'text/plain',
+        'content-length': '0'
+      }
+    })
+  })
+
+  for (const url of ['/header', '/response']) {
+    const res = await fastify.inject({ method: 'GET', url })
+    t.assert.strictEqual(res.statusCode, 204)
+    t.assert.strictEqual(res.headers['content-type'], undefined)
+    t.assert.strictEqual(res.headers['content-length'], undefined)
+  }
+})

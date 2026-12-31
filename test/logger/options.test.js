@@ -10,7 +10,7 @@ const Fastify = require('../../fastify')
 const { on } = stream
 
 t.test('logger options', { timeout: 60000 }, async (t) => {
-  t.plan(18)
+  t.plan(19)
 
   await t.test('logger can be silenced', (t) => {
     t.plan(17)
@@ -497,6 +497,30 @@ t.test('logger options', { timeout: 60000 }, async (t) => {
       t.assert.strictEqual(err.code, 'FST_ERR_ROUTE_LOG_LEVEL_INVALID')
       t.assert.strictEqual(err.statusCode, 500)
       t.assert.strictEqual(err.message, "Log level for 'GET:/log' route must be a valid logger level. Received: 'invalid'")
+    }
+  })
+
+  await t.test('Should throw when custom log level for a route is an Object.prototype property', async (t) => {
+    const protoLevels = ['toString', 'constructor', 'valueOf', 'hasOwnProperty']
+    t.plan(protoLevels.length * 4)
+
+    const fastify = Fastify({
+      logger: true
+    })
+    t.after(() => fastify.close())
+
+    for (const logLevel of protoLevels) {
+      try {
+        fastify.get('/log', { logLevel }, (req, reply) => {
+          reply.send({ hello: 'world' })
+        })
+        t.assert.fail('fastify.get should throw')
+      } catch (err) {
+        t.assert.ok(err)
+        t.assert.strictEqual(err.code, 'FST_ERR_ROUTE_LOG_LEVEL_INVALID')
+        t.assert.strictEqual(err.statusCode, 500)
+        t.assert.strictEqual(err.message, `Log level for 'GET:/log' route must be a valid logger level. Received: '${logLevel}'`)
+      }
     }
   })
 

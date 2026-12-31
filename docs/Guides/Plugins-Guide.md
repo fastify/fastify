@@ -68,7 +68,7 @@ object, and `done` is the function you **must** call when your plugin is ready.
 Fastify's plugin model is fully reentrant and graph-based, it handles
 asynchronous code without any problems and it enforces both the load and close
 order of plugins. *How?* Glad you asked, check out
-[`avvio`](https://github.com/mcollina/avvio)! Fastify starts loading the plugin
+[`avvio`](https://github.com/fastify/avvio)! Fastify starts loading the plugin
 __after__ `.listen()`, `.inject()` or `.ready()` are called.
 
 Inside a plugin you can do whatever you want, register routes and utilities (we
@@ -354,6 +354,41 @@ described in the next section.
 
 As you probably noticed by now, `request` and `reply` are not the standard
 Node.js *request* and *response* objects, but Fastify's objects.
+
+### Stopping background work during shutdown
+<a id="preclose-flag"></a>
+
+A plugin that runs its own background work can use the
+[`preClose` hook](../Reference/Hooks.md#preclose) to stop new work from
+starting once shutdown reaches the plugin:
+
+```js
+fastify.register((instance, opts, done) => {
+  let closing = false
+
+  instance.addHook('preClose', (done) => {
+    closing = true
+    done()
+  })
+
+  async function startWork () {
+    if (closing) return
+    // start the work
+  }
+
+  done()
+})
+```
+
+The flag is set when the plugin's `preClose` hook runs, which can be later
+than the `fastify.close()` call if earlier `preClose` hooks are slow. It only
+stops new work from starting; anything already running needs its own
+cancellation or completion path. If that work keeps a request or stream open,
+cancel it in `preClose` rather than `onClose`, because `onClose` runs only
+after the HTTP server has drained and waiting for the work there can hang
+shutdown. The flag is local to the plugin instance that declares it; when
+several plugins need the same shutdown policy, keep the state in an explicit
+shared owner, such as a decorator on a common parent instance.
 
 
 ## How to handle encapsulation and distribution

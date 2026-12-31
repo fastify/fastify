@@ -10,7 +10,7 @@ const Fastify = require('../../fastify')
 const { on } = stream
 
 t.test('logger options', { timeout: 60000 }, async (t) => {
-  t.plan(18)
+  t.plan(19)
 
   await t.test('logger can be silenced', (t) => {
     t.plan(17)

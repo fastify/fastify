@@ -207,3 +207,31 @@ test('Should call valueOf internally', (t, done) => {
     done()
   })
 })
+
+test('compile fluent body schemas in a content map', async (t) => {
+  t.plan(2)
+  const fastify = Fastify()
+  const schema = S.object().prop('count', S.integer())
+  const content = { 'application/json': Object.freeze({ schema }) }
+  fastify.post('/', {
+    schema: { body: { content } }
+  }, req => req.body)
+
+  const res = await fastify.inject({ method: 'POST', url: '/', payload: { count: '42' } })
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { count: 42 })
+})
+
+test('compile fluent response schemas in a content map', async (t) => {
+  t.plan(2)
+  const fastify = Fastify()
+  const schema = S.object().prop('count', S.string())
+  const content = { 'application/json': Object.freeze({ schema }) }
+  fastify.get('/', {
+    schema: { response: { 200: { content } } }
+  }, () => ({ count: 42 }))
+
+  const res = await fastify.inject('/')
+  t.assert.strictEqual(res.statusCode, 200)
+  t.assert.deepStrictEqual(res.json(), { count: '42' })
+})

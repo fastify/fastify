@@ -333,7 +333,7 @@ type InitialConfig = Readonly<{
   bodyLimit?: number,
   caseSensitive?: boolean,
   allowUnsafeRegex?: boolean,
-  forceCloseConnections?: boolean,
+  forceCloseConnections?: boolean | 'idle',
   http2?: boolean,
   https?: boolean | Readonly<{ allowHTTP1: boolean }>,
   ignoreTrailingSlash?: boolean,
@@ -360,6 +360,11 @@ expect(fastify().initialConfig.maxRequestsPerSocket).type.toBe<number | undefine
 expect(fastify().initialConfig.requestTimeout).type.toBe<number | undefined>()
 expect(fastify().initialConfig.handlerTimeout).type.toBe<number | undefined>()
 expect(fastify().initialConfig.exposeHeadRoutes).type.toBe<boolean | undefined>()
+
+// The constructor accepts 'idle' and initialConfig records it unchanged, so
+// narrowing this to boolean made a correct comparison fail to compile.
+expect(fastify().initialConfig.forceCloseConnections).type.toBe<boolean | 'idle' | undefined>()
+expect(fastify({ forceCloseConnections: 'idle' }).initialConfig.forceCloseConnections === 'idle').type.toBe<boolean>()
 
 // TODO: we accept wider types than find-my-way and it cannot be assign to a restricted types
 // expect<FastifyRouterOptions<RawServerDefault>>().type.toBeAssignableTo<

@@ -708,7 +708,7 @@ export interface FastifyInstance<
     maxRequestsPerSocket?: number,
     requestTimeout?: number,
     handlerTimeout?: number,
-    forceCloseConnections?: boolean,
+    forceCloseConnections?: boolean | 'idle',
     bodyLimit?: number,
     caseSensitive?: boolean,
     allowUnsafeRegex?: boolean,

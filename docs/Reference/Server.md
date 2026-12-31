@@ -208,17 +208,22 @@ ignored.
 ### `requestTimeout`
 <a id="factory-request-timeout"></a>
 
-+ Default: `0` (no limit)
++ Default: unset (Node's default is used)
 
 Defines the maximum number of milliseconds for receiving the entire request from
 the client. See [`server.requestTimeout`
 property](https://nodejs.org/dist/latest/docs/api/http.html#serverrequesttimeout)
 to understand the effect of this option.
 
+When this option is not set, Fastify leaves the server's value in place: that
+is Node's own default (300 seconds) or the `requestTimeout` passed through the
+`http`/`https` options. An explicitly set value takes precedence over the
+`http`/`https` options, and an explicit `0` remains available as the deliberate
+opt-out that disables the timeout (e.g. for long uploads). Setting a non-zero
+value is recommended to protect against potential Denial-of-Service attacks in
+case the server is deployed without a reverse proxy in front.
+
 When `serverFactory` option is specified, this option is ignored.
-It must be set to a non-zero value (e.g. 120 seconds) to protect against potential
-Denial-of-Service attacks in case the server is deployed without a reverse proxy
-in front.
 
 > ℹ️ Note:
 >  At the time of writing, only node >= v14.11.0 supports this option

@@ -27,7 +27,7 @@ const defaultInitOptions = {
   keepAliveTimeout: 72000, // 72 seconds
   forceCloseConnections: undefined, // keep-alive connections
   maxRequestsPerSocket: 0, // no limit
-  requestTimeout: 0, // no limit
+  requestTimeout: null, // unset: leave Node's value (its own default, or the http/https options) in place
   handlerTimeout: 0, // no timeout (disabled by default)
   bodyLimit: 1024 * 1024, // 1 MiB
   onProtoPoisoning: 'error',
@@ -52,8 +52,8 @@ const schema = {
   type: 'object',
   additionalProperties: false,
   properties: {
-    connectionTimeout: { type: 'integer', default: defaultInitOptions.connectionTimeout },
-    keepAliveTimeout: { type: 'integer', default: defaultInitOptions.keepAliveTimeout },
+    connectionTimeout: { type: 'integer', minimum: 0, default: defaultInitOptions.connectionTimeout },
+    keepAliveTimeout: { type: 'integer', minimum: 0, default: defaultInitOptions.keepAliveTimeout },
     forceCloseConnections: {
       oneOf: [
         {
@@ -66,7 +66,7 @@ const schema = {
       ]
     },
     maxRequestsPerSocket: { type: 'integer', default: defaultInitOptions.maxRequestsPerSocket, nullable: true },
-    requestTimeout: { type: 'integer', default: defaultInitOptions.requestTimeout },
+    requestTimeout: { type: 'integer', minimum: 0, nullable: true, default: defaultInitOptions.requestTimeout },
     handlerTimeout: { type: 'integer', maximum: 2147483647, default: defaultInitOptions.handlerTimeout },
     bodyLimit: { type: 'integer', default: defaultInitOptions.bodyLimit },
     http2: { type: 'boolean' },

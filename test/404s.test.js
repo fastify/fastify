@@ -2135,3 +2135,25 @@ test('setNotFoundHandler accepts null options', async t => {
   t.assert.strictEqual(res.statusCode, 404)
   t.assert.deepStrictEqual(res.json(), { custom: true })
 })
+
+test('setNotFoundHandler snapshots hook arrays at registration time', async t => {
+  const fastify = Fastify()
+  const seen = []
+
+  const preValidationHooks = [async function () { seen.push('preValidation:1') }]
+  const preHandlerHooks = [async function () { seen.push('preHandler:1') }]
+
+  fastify.setNotFoundHandler(
+    { preValidation: preValidationHooks, preHandler: preHandlerHooks },
+    async (_req, reply) => {
+      return reply.code(404).send({ ok: true })
+    }
+  )
+
+  preValidationHooks.push(async function () { seen.push('preValidation:2') })
+  preHandlerHooks.push(async function () { seen.push('preHandler:2') })
+
+  const res = await fastify.inject('/missing')
+  t.assert.strictEqual(res.statusCode, 404)
+  t.assert.deepStrictEqual(seen, ['preValidation:1', 'preHandler:1'])
+})

@@ -112,6 +112,160 @@ test('validate rejects an absent body when no listed content schema accepts it',
   t.assert.strictEqual(result.validationContext, 'body')
 })
 
+test('validate accepts an absent body when no content schemas are listed', t => {
+  // An empty content map has nothing to validate the absent body against.
+  // See https://github.com/fastify/fastify/issues/7038
+  const context = { [symbols.bodySchema]: {} }
+  const request = { mediaType: undefined, body: undefined }
+
+  t.assert.strictEqual(validation.validate(context, request), false)
+})
+
+test('validate accepts an absent body when an async content schema accepts it', async t => {
+  // See https://github.com/fastify/fastify/issues/7038
+  const asyncValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    return Promise.resolve(true)
+  }
+  const context = {
+    [symbols.bodySchema]: { 'application/json': asyncValidator }
+  }
+  const request = { mediaType: undefined, body: undefined }
+
+  t.assert.strictEqual(await validation.validate(context, request), false)
+})
+
+test('validate waits for a pending async content schema before accepting an absent body', async t => {
+  // A synchronous pass must not short-circuit while an async validator is
+  // still pending: the pending validator was invoked with `parentData:
+  // request`, so an async schema with defaults or coercion can still mutate
+  // `request.body` after validation has already succeeded and the handler is
+  // running. See https://github.com/fastify/fastify/issues/7038
+  let resolveAsync
+  const deferred = new Promise((resolve) => { resolveAsync = resolve })
+  const asyncValidator = (data, { parentData }) => {
+    t.assert.strictEqual(data, null)
+    return deferred.then(() => {
+      parentData.body = { defaulted: true }
+      return true
+    })
+  }
+  asyncValidator.schemaEnv = true
+  const context = {
+    [symbols.bodySchema]: {
+      'application/json': asyncValidator,
+      'text/plain': (data) => {
+        t.assert.strictEqual(data, null)
+        return true
+      }
+    }
+  }
+  const request = { mediaType: undefined, body: undefined }
+
+  const result = validation.validate(context, request)
+  // The async validator is still pending, so validation cannot have
+  // finished yet: the result must be a promise, not a synchronous pass.
+  t.assert.strictEqual(typeof result.then, 'function')
+  t.assert.strictEqual(request.body, undefined)
+
+  resolveAsync()
+  t.assert.strictEqual(await result, false)
+  // The pending validator's mutation settled before validation completed.
+  t.assert.deepStrictEqual(request.body, { defaulted: true })
+})
+
+test('validate prefers an async validator internal error over a sync validation error', async t => {
+  // When nothing passes, an internal error from a validator takes precedence
+  // over the first schema's validation error. See
+  // https://github.com/fastify/fastify/issues/7038
+  const internalError = new Error('async validator failed')
+  internalError.statusCode = 500
+  const rejectingValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    rejectingValidator.errors = [{ message: 'must be object' }]
+    return false
+  }
+  const asyncValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    return Promise.reject(internalError)
+  }
+  const context = {
+    [symbols.bodySchema]: {
+      'application/json': rejectingValidator,
+      'text/plain': asyncValidator
+    }
+  }
+  const request = { mediaType: undefined, body: undefined }
+
+  const result = await validation.validate(context, request)
+  t.assert.strictEqual(result, internalError)
+  t.assert.strictEqual(result.statusCode, 500)
+})
+
+test('validate returns the first sync validation error when async content schemas also reject', async t => {
+  const firstErrors = [{ message: 'first must be object' }]
+  const secondErrors = [{ message: 'second must be object' }]
+  const asyncErrors = [{ message: 'async must be object' }]
+  const failingValidator = (errors) => {
+    const validator = (data) => {
+      t.assert.strictEqual(data, null)
+      validator.errors = errors
+      return false
+    }
+    return validator
+  }
+  const asyncValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    asyncValidator.errors = asyncErrors
+    return Promise.resolve(false)
+  }
+  const context = {
+    [symbols.bodySchema]: {
+      'application/json': failingValidator(firstErrors),
+      'application/xml': failingValidator(secondErrors),
+      'text/plain': asyncValidator
+    },
+    schemaErrorFormatter: (errors) => {
+      t.assert.deepStrictEqual(errors, firstErrors)
+      const error = new Error('body must be object')
+      error.validation = errors
+      return error
+    }
+  }
+  const request = { mediaType: undefined, body: undefined }
+
+  const result = await validation.validate(context, request)
+  t.assert.ok(result instanceof Error)
+  t.assert.strictEqual(result.statusCode, 400)
+  t.assert.strictEqual(result.code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(result.validationContext, 'body')
+})
+
+test('validate returns the async validation error when only async content schemas reject', async t => {
+  const asyncErrors = [{ message: 'must be object' }]
+  const asyncValidator = (data) => {
+    t.assert.strictEqual(data, null)
+    asyncValidator.errors = asyncErrors
+    return Promise.resolve(false)
+  }
+  const context = {
+    [symbols.bodySchema]: { 'application/json': asyncValidator },
+    schemaErrorFormatter: (errors) => {
+      t.assert.deepStrictEqual(errors, asyncErrors)
+      const error = new Error('body must be object')
+      error.validation = errors
+      return error
+    }
+  }
+  const request = { mediaType: undefined, body: undefined }
+
+  const result = await validation.validate(context, request)
+  t.assert.ok(result instanceof Error)
+  t.assert.strictEqual(result.statusCode, 400)
+  t.assert.strictEqual(result.code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(result.validationContext, 'body')
+})
+
 test('validate passes null for an undefined request part and preserves other values', t => {
   for (const value of [undefined, null, false, 0, '']) {
     let calls = 0

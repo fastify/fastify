@@ -756,6 +756,28 @@ test('preHandler respond with a stream', (t, testDone) => {
   })
 })
 
+describe('Should accept an async hook that declares no arguments', () => {
+  for (const name of ['onRequest', 'onResponse', 'onRequestAbort']) {
+    test(name, t => {
+      t.plan(1)
+      const fastify = Fastify()
+
+      t.assert.doesNotThrow(() => {
+        fastify.addHook(name, async () => {})
+      })
+    })
+  }
+
+  test('onRequestAbort as a route option', t => {
+    t.plan(1)
+    const fastify = Fastify()
+
+    t.assert.doesNotThrow(() => {
+      fastify.get('/', { onRequestAbort: [async () => {}] }, async () => ({ hello: 'world' }))
+    })
+  })
+})
+
 describe('Should log a warning if is an async function with `done`', () => {
   test('2 arguments', t => {
     const fastify = Fastify()

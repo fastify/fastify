@@ -220,6 +220,17 @@ test('Return an error if options do not match the validation schema', t => {
   }
 })
 
+test('Reject forceCloseConnections strings other than idle', t => {
+  for (const value of ['not-idle', 'false-idle', 'idle-timeout', '']) {
+    t.assert.throws(() => Fastify({ forceCloseConnections: value }), {
+      code: 'FST_ERR_INIT_OPTS_INVALID'
+    })
+  }
+
+  const fastify = Fastify({ forceCloseConnections: 'idle' })
+  t.assert.strictEqual(fastify.initialConfig.forceCloseConnections, 'idle')
+})
+
 test('Original options must not be frozen', t => {
   t.plan(4)
 

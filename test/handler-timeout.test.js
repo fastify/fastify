@@ -4,11 +4,12 @@ const { test } = require('node:test')
 const { request: httpRequest } = require('node:http')
 const net = require('node:net')
 const http2 = require('node:http2')
-const { once } = require('node:events')
+const { EventEmitter, once } = require('node:events')
 const { setImmediate: immediate, setTimeout: sleep } = require('node:timers/promises')
 const Fastify = require('..')
 const { PassThrough, Readable } = require('node:stream')
-const { kTimeoutTimer, kOnAbort } = require('../lib/symbols')
+const { kTimeoutTimer, kOnAbort, kRequestSignal } = require('../lib/symbols')
+const { setupRequestSignal } = require('../lib/request-signal')
 
 // --- Option validation ---
 
@@ -154,6 +155,97 @@ test('lazy request.signal aborts on disconnect during a POST response', { timeou
   t.assert.strictEqual(capturedRequest.signal.aborted, true)
   t.assert.strictEqual(capturedRequest[kOnAbort], null)
 })
+
+test('HTTP/2 stream reset aborts the signal independently of request.raw.aborted', t => {
+  const request = { raw: new EventEmitter() }
+  const response = new EventEmitter()
+  response.stream = { closed: false }
+  response.writableEnded = false
+  response.writableFinished = false
+
+  const active = new AbortController()
+  setupRequestSignal(request, response, active)
+
+  // HTTP/2 can report a finished write on reset even though end() was never called.
+  response.writableFinished = true
+  response.stream.closed = true
+  response.emit('close')
+  t.assert.strictEqual(active.signal.aborted, true)
+
+  const late = new AbortController()
+  setupRequestSignal({ raw: new EventEmitter() }, response, late)
+  t.assert.strictEqual(late.signal.aborted, true)
+})
+
+for (const { name, reset, late, config } of [
+  { name: 'aborts on stream reset', reset: true, late: false },
+  { name: 'aborts on stream reset with an onResponse hook', reset: true, late: false, config: 'onResponse' },
+  { name: 'aborts on stream reset with handlerTimeout', reset: true, late: false, config: 'handlerTimeout' },
+  { name: 'is aborted on first access after stream reset', reset: true, late: true },
+  { name: 'stays active on success', reset: false, late: false },
+  { name: 'stays active on first access after success', reset: false, late: true }
+]) {
+  test(`HTTP/2 POST request.signal ${name}`, { timeout: 3000 }, async t => {
+    const fastify = Fastify({ http2: true, handlerTimeout: config === 'handlerTimeout' ? 5000 : 0 })
+    if (config === 'onResponse') fastify.addHook('onResponse', async () => {})
+    const stream = new PassThrough()
+    const responseClosed = Promise.withResolvers()
+    let capturedRequest
+    let capturedReply
+    let signal
+    let timer
+
+    fastify.post('/', (request, reply) => {
+      capturedRequest = request
+      capturedReply = reply
+      if (config) {
+        // Isolate response cleanup when HTTP/2 emits finish before close.
+        Object.defineProperty(request.raw, 'aborted', { get: () => false })
+        timer = request[kTimeoutTimer]
+      }
+      if (!late) {
+        signal = request.signal
+        t.assert.strictEqual(signal.aborted, false)
+      }
+      reply.raw.once('close', responseClosed.resolve)
+      stream.write('ready')
+      reply.send(stream)
+    })
+
+    const address = await fastify.listen({ port: 0, host: '127.0.0.1' })
+    const client = http2.connect(address)
+    t.after(async () => {
+      client.destroy()
+      stream.destroy()
+      await fastify.close()
+    })
+
+    const req = client.request({ ':method': 'POST', 'content-type': 'application/json' })
+    req.end('{}')
+    // Wait for the response to start so the reset cannot interrupt the upload.
+    const [chunk] = await once(req, 'data')
+    t.assert.strictEqual(chunk.toString(), 'ready')
+    if (reset) {
+      req.close(http2.constants.NGHTTP2_CANCEL)
+    } else {
+      stream.end()
+      await once(req, 'end')
+    }
+
+    await responseClosed.promise
+    const requestListeners = capturedRequest.raw.listenerCount('close')
+    const responseListeners = capturedReply.raw.listenerCount('close')
+    if (late) {
+      t.assert.strictEqual(capturedRequest[kRequestSignal], undefined)
+      signal = capturedRequest.signal
+    }
+    t.assert.strictEqual(signal.aborted, reset)
+    if (config === 'handlerTimeout') t.assert.strictEqual(capturedRequest[kTimeoutTimer], timer)
+    t.assert.strictEqual(capturedRequest[kOnAbort], null)
+    t.assert.strictEqual(capturedRequest.raw.listenerCount('close'), requestListeners)
+    t.assert.strictEqual(capturedReply.raw.listenerCount('close'), responseListeners)
+  })
+}
 
 test('lazy request.signal aborts when the closed request was aborted', async t => {
   const fastify = Fastify()

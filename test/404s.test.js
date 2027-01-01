@@ -2058,6 +2058,24 @@ test('hooks are applied to not found handlers /2', async t => {
   t.assert.strictEqual(statusCode, 401)
 })
 
+test('setNotFoundHandler errorHandler is bound to the Fastify instance', async t => {
+  t.plan(2)
+  const fastify = Fastify()
+
+  fastify.register(async function (instance) {
+    instance.decorate('scope', 'child')
+    instance.setNotFoundHandler({
+      errorHandler: function (_, request, reply) {
+        t.assert.strictEqual(this, instance)
+        reply.code(418).send({ scope: this.scope })
+      }
+    }, async () => { throw new Error('kaboom') })
+  }, { prefix: '/child' })
+
+  const { statusCode } = await fastify.inject('/child/missing')
+  t.assert.strictEqual(statusCode, 418)
+})
+
 test('hooks are applied to not found handlers /3', async t => {
   const fastify = Fastify()
 

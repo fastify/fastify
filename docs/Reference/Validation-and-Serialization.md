@@ -301,8 +301,13 @@ fastify.post('/the/url', {
   but the content type parser, the `preValidation` hooks, schema validation,
   [`attachValidation`](#error-handling) and the route handler never see it.
 - A request without a body and without a `Content-Type` header (for example a
-  `DELETE` or an empty `POST`) is not rejected. Its body is not validated and
-  `request.body` is `undefined`.
+  `DELETE` or an empty `POST`) has no media type to select a schema with, so
+  the absent body is validated against the listed schemas: the request is
+  accepted when at least one of them accepts an absent body (for example a
+  nullable schema such as `{ type: ['object', 'null'] }`), and rejected with a
+  `400 Bad Request` validation error otherwise, so a route whose schema
+  requires a body never reaches the handler with `request.body` set to
+  `undefined`.
 - A `QUERY` request without a `Content-Type` header is always rejected with a
   `400 Bad Request` response, as required by the `QUERY` method.
 

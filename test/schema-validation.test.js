@@ -376,6 +376,54 @@ test('Reject content types accepted by RegExp and catch-all parsers but absent f
   t.assert.strictEqual(handlerCalls, 0)
 })
 
+test('Reject a request without Content-Type and without a body when the body schema uses content', async t => {
+  const fastify = Fastify()
+  let handlerCalls = 0
+
+  fastify.put('/', {
+    schema: {
+      body: {
+        content: {
+          'application/json': {
+            schema: {
+              type: 'object',
+              additionalProperties: false,
+              properties: { foo: { type: 'string' } },
+              required: ['foo']
+            }
+          }
+        }
+      }
+    }
+  }, async function (req, reply) {
+    handlerCalls++
+    return reply.send(req.body)
+  })
+
+  // A route without a content map still accepts a bodyless request without
+  // a Content-Type header.
+  fastify.post('/no-schema', async () => ({ ok: true }))
+
+  // Without a media type the request carries no body, and no listed content
+  // schema accepts an absent body, so body validation must fail instead of
+  // letting the request reach the handler with `body: undefined`.
+  // See https://github.com/fastify/fastify/issues/7038
+  const response = await fastify.inject({
+    method: 'PUT',
+    url: '/'
+  })
+  t.assert.strictEqual(response.statusCode, 400)
+  t.assert.strictEqual(response.json().code, 'FST_ERR_VALIDATION')
+  t.assert.strictEqual(handlerCalls, 0)
+
+  const allowed = await fastify.inject({
+    method: 'POST',
+    url: '/no-schema'
+  })
+  t.assert.strictEqual(allowed.statusCode, 200)
+  t.assert.deepStrictEqual(allowed.json(), { ok: true })
+})
+
 test('Reject an unlisted content type even when params are invalid and attachValidation is set', async t => {
   for (const async of [false, true]) {
     await t.test(async ? 'async params validator' : 'default params validator', async t => {
@@ -462,7 +510,7 @@ test('Reject malformed JSON with 415 when only text/plain is listed', async t =>
   t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
 })
 
-test('Accept requests without a body on routes with a content map', async t => {
+test('Reject requests without a body on routes with a content map unless a listed schema accepts an absent body', async t => {
   const fastify = Fastify()
   const schema = {
     body: {
@@ -476,14 +524,17 @@ test('Accept requests without a body on routes with a content map', async t => {
   fastify.post('/', { schema }, handler)
   fastify.delete('/', { schema }, handler)
 
+  // The listed schema requires `name` and `work`, so an absent body fails
+  // body validation instead of reaching the handler with `body: undefined`.
+  // See https://github.com/fastify/fastify/issues/7038
   for (const method of ['POST', 'DELETE']) {
     const response = await fastify.inject({ method, url: '/' })
-    t.assert.strictEqual(response.statusCode, 200)
-    t.assert.deepStrictEqual(response.json(), { hasBody: false })
+    t.assert.strictEqual(response.statusCode, 400)
+    t.assert.strictEqual(response.json().code, 'FST_ERR_VALIDATION')
 
     const empty = await fastify.inject({ method, url: '/', headers: { 'content-length': '0' } })
-    t.assert.strictEqual(empty.statusCode, 200)
-    t.assert.deepStrictEqual(empty.json(), { hasBody: false })
+    t.assert.strictEqual(empty.statusCode, 400)
+    t.assert.strictEqual(empty.json().code, 'FST_ERR_VALIDATION')
   }
 
   // A Content-Type header still has to be listed, even with an empty body.
@@ -494,6 +545,28 @@ test('Accept requests without a body on routes with a content map', async t => {
   })
   t.assert.strictEqual(response.statusCode, 415)
   t.assert.strictEqual(response.json().code, 'FST_ERR_CTP_INVALID_MEDIA_TYPE')
+})
+
+test('Accept requests without a body on routes with a content map when a listed schema accepts an absent body', async t => {
+  const fastify = Fastify()
+  let handlerCalls = 0
+  const schema = {
+    body: {
+      content: {
+        'application/json': { schema: { type: ['object', 'null'] } }
+      }
+    }
+  }
+
+  fastify.post('/', { schema }, async (req) => {
+    handlerCalls++
+    return { hasBody: req.body !== undefined }
+  })
+
+  const response = await fastify.inject({ method: 'POST', url: '/' })
+  t.assert.strictEqual(response.statusCode, 200)
+  t.assert.deepStrictEqual(response.json(), { hasBody: false })
+  t.assert.strictEqual(handlerCalls, 1)
 })
 
 test('QUERY requests on routes with a content map', async t => {
@@ -1885,6 +1958,10 @@ test('Schema validation when no content type is provided', async t => {
 
   await fastify.ready()
 
+  // Clearing the content type in `preValidation` no longer bypasses body
+  // validation: the parsed body is validated against the listed content
+  // schemas, and this body fails the schema (missing required `foo`).
+  // See https://github.com/fastify/fastify/issues/7038
   const invalid = await fastify.inject({
     method: 'POST',
     url: '/',
@@ -1893,7 +1970,8 @@ test('Schema validation when no content type is provided', async t => {
     },
     body: { invalid: 'string' }
   })
-  t.assert.strictEqual(invalid.statusCode, 200)
+  t.assert.strictEqual(invalid.statusCode, 400)
+  t.assert.strictEqual(invalid.json().code, 'FST_ERR_VALIDATION')
 })
 
 test('Schema validation will not be bypass by different content type', async t => {

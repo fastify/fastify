@@ -1,6 +1,7 @@
 'use strict'
 
 const { test } = require('node:test')
+const { EventEmitter } = require('node:events')
 
 const Request = require('../../lib/request')
 const Context = require('../../lib/context')
@@ -11,6 +12,39 @@ const {
 } = require('../../lib/symbols')
 
 process.removeAllListeners('warning')
+
+test('request.signal tracks the response before a Reply is constructed', t => {
+  for (const RequestType of [Request, Request.buildRequest(Request)]) {
+    const raw = new EventEmitter()
+    const res = new EventEmitter()
+    const request = new RequestType('id', null, raw, null, null, null, res)
+    const signal = request.signal
+
+    raw.emit('close')
+    t.assert.strictEqual(signal.aborted, false)
+    res.emit('close')
+    t.assert.strictEqual(signal.aborted, true)
+    t.assert.strictEqual(raw.listenerCount('close'), 0)
+    t.assert.strictEqual(res.listenerCount('close'), 0)
+  }
+})
+
+test('standalone request.signal distinguishes a completed upload from an abort', t => {
+  for (const aborted of [false, true]) {
+    const raw = new EventEmitter()
+    const request = new Request('id', null, raw)
+    const signal = request.signal
+    raw.aborted = aborted
+    raw.emit('close')
+    t.assert.strictEqual(signal.aborted, aborted)
+    t.assert.strictEqual(raw.listenerCount('close'), 0)
+
+    raw.closed = true
+    const late = new Request('id', null, raw)
+    t.assert.strictEqual(late.signal.aborted, aborted)
+    t.assert.strictEqual(raw.listenerCount('close'), 0)
+  }
+})
 
 test('Regular request', t => {
   const headers = {

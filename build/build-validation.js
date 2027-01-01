@@ -65,6 +65,7 @@ const schema = {
         }
       ]
     },
+    allowErrorHandlerOverride: { type: 'boolean', default: defaultInitOptions.allowErrorHandlerOverride },
     maxRequestsPerSocket: { type: 'integer', default: defaultInitOptions.maxRequestsPerSocket, nullable: true },
     requestTimeout: { type: 'integer', default: defaultInitOptions.requestTimeout },
     handlerTimeout: { type: 'integer', maximum: 2147483647, default: defaultInitOptions.handlerTimeout },

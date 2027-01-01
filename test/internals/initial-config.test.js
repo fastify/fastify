@@ -42,6 +42,7 @@ test('without options passed to Fastify, initialConfig should expose default val
     requestIdHeader: false,
     http2SessionTimeout: 72000,
     exposeHeadRoutes: true,
+    allowErrorHandlerOverride: false,
     routerOptions: {
       allowUnsafeRegex: false,
       caseSensitive: true,
@@ -220,6 +221,11 @@ test('Return an error if options do not match the validation schema', t => {
   }
 })
 
+test('allowErrorHandlerOverride is preserved in initial config', t => {
+  const fastify = Fastify({ allowErrorHandlerOverride: true })
+  t.assert.strictEqual(fastify.initialConfig.allowErrorHandlerOverride, true)
+})
+
 test('Original options must not be frozen', t => {
   t.plan(4)
 
@@ -300,6 +306,7 @@ test('Should not have issues when passing stream options to Pino.js', (t, done) 
       requestIdHeader: false,
       http2SessionTimeout: 72000,
       exposeHeadRoutes: true,
+      allowErrorHandlerOverride: false,
       routerOptions: {
         allowUnsafeRegex: false,
         caseSensitive: true,

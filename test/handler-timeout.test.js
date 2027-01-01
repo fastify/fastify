@@ -801,6 +801,7 @@ test('client disconnect while request body is incomplete aborts request.signal',
 
   const fastify = Fastify({ handlerTimeout: 5000 })
   let capturedRequest
+  let timer
   let enterRequest
   let signalAborted
   const requestEntered = new Promise(resolve => { enterRequest = resolve })
@@ -808,6 +809,7 @@ test('client disconnect while request body is incomplete aborts request.signal',
 
   fastify.addHook('onRequest', async request => {
     capturedRequest = request
+    timer = request[kTimeoutTimer]
     request.signal.addEventListener('abort', signalAborted, { once: true })
     enterRequest()
   })
@@ -836,7 +838,7 @@ test('client disconnect while request body is incomplete aborts request.signal',
   await aborted
 
   t.assert.strictEqual(capturedRequest.signal.aborted, true)
-  t.assert.strictEqual(capturedRequest[kTimeoutTimer], null)
+  t.assert.strictEqual(capturedRequest[kTimeoutTimer], timer)
 })
 
 test('client disconnect aborts request.signal', async t => {
@@ -902,6 +904,7 @@ test('client disconnect after request body completes aborts request.signal', { t
 
   const fastify = Fastify({ handlerTimeout: 5000 })
   let capturedRequest
+  let timer
   let enterHandler
   let signalAborted
   const handlerEntered = new Promise(resolve => { enterHandler = resolve })
@@ -909,6 +912,7 @@ test('client disconnect after request body completes aborts request.signal', { t
 
   fastify.post('/', async request => {
     capturedRequest = request
+    timer = request[kTimeoutTimer]
     request.signal.addEventListener('abort', signalAborted, { once: true })
     enterHandler()
     await aborted
@@ -937,7 +941,27 @@ test('client disconnect after request body completes aborts request.signal', { t
   await aborted
 
   t.assert.strictEqual(capturedRequest.signal.aborted, true)
-  t.assert.strictEqual(capturedRequest[kTimeoutTimer], null)
+  t.assert.strictEqual(capturedRequest[kTimeoutTimer], timer)
+})
+
+test('client disconnect during onSend lets the remaining hooks run', { timeout: 3000 }, async t => {
+  t.plan(2)
+  const fastify = Fastify({ handlerTimeout: 5000 })
+  t.after(() => fastify.close())
+
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    request.raw.aborted = true
+    request.raw.emit('close')
+    return payload
+  })
+  fastify.addHook('onSend', async (request, reply, payload) => {
+    t.assert.strictEqual(request.signal.aborted, true)
+    return payload + ' second'
+  })
+  fastify.get('/', async () => 'first')
+
+  const response = await fastify.inject('/')
+  t.assert.strictEqual(response.payload, 'first second')
 })
 
 test('slow handler returns 503 with FST_ERR_HANDLER_TIMEOUT for POST with body', async t => {

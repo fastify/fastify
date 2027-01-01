@@ -706,7 +706,7 @@ function fastify (serverOptions) {
       const id = getGenReqId(routeEventContext.server, req)
       const childLogger = createChildLogger(routeEventContext, options.logger, req, id)
 
-      const request = new Request(id, null, req, null, childLogger, routeEventContext)
+      const request = new Request(id, null, req, null, childLogger, routeEventContext, res)
       const reply = new Reply(res, request, childLogger)
 
       routeEventContext.server[kLogController].incomingRequest(request, reply)
@@ -731,7 +731,7 @@ function fastify (serverOptions) {
       const id = getGenReqId(routeEventContext.server, req)
       const childLogger = createChildLogger(routeEventContext, options.logger, req, id)
 
-      const request = new Request(id, null, req, null, childLogger, routeEventContext)
+      const request = new Request(id, null, req, null, childLogger, routeEventContext, res)
       const reply = new Reply(res, request, childLogger)
 
       routeEventContext.server[kLogController].incomingRequest(request, reply)
@@ -759,7 +759,7 @@ function fastify (serverOptions) {
           const id = getGenReqId(routeEventContext.server, req)
           const childLogger = createChildLogger(routeEventContext, options.logger, req, id)
 
-          const request = new Request(id, null, req, null, childLogger, routeEventContext)
+          const request = new Request(id, null, req, null, childLogger, routeEventContext, res)
           const reply = new Reply(res, request, childLogger)
 
           routeEventContext.server[kLogController].incomingRequest(request, reply)

@@ -2082,3 +2082,78 @@ test('hooks are applied to not found handlers /3', async t => {
   const { statusCode } = await fastify.inject('/')
   t.assert.strictEqual(statusCode, 401)
 })
+
+test('setNotFoundHandler does not mutate options object', async t => {
+  const fastify = Fastify()
+  const seen = []
+
+  const preHandler = async function () {
+    seen.push(`preHandler:${this.scopeTag}`)
+  }
+  const preValidation = async function () {
+    seen.push(`preValidation:${this.scopeTag}`)
+  }
+  const sharedOpts = Object.freeze({ preHandler, preValidation })
+
+  fastify.register(async function pluginA (instance) {
+    instance.decorate('scopeTag', 'A')
+    instance.setNotFoundHandler(sharedOpts, async (_req, reply) => {
+      return reply.code(404).send({ plugin: 'A' })
+    })
+  }, { prefix: '/a' })
+
+  fastify.register(async function pluginB (instance) {
+    instance.decorate('scopeTag', 'B')
+    instance.setNotFoundHandler(sharedOpts, async (_req, reply) => {
+      return reply.code(404).send({ plugin: 'B' })
+    })
+  }, { prefix: '/b' })
+
+  const resA = await fastify.inject('/a/missing')
+  const resB = await fastify.inject('/b/missing')
+
+  t.assert.strictEqual(resA.statusCode, 404)
+  t.assert.strictEqual(resB.statusCode, 404)
+  t.assert.strictEqual(sharedOpts.preHandler, preHandler)
+  t.assert.strictEqual(sharedOpts.preValidation, preValidation)
+  t.assert.deepStrictEqual(seen, [
+    'preValidation:A',
+    'preHandler:A',
+    'preValidation:B',
+    'preHandler:B'
+  ])
+})
+
+test('setNotFoundHandler accepts null options', async t => {
+  const fastify = Fastify()
+
+  fastify.setNotFoundHandler(null, async (_req, reply) => {
+    return reply.code(404).send({ custom: true })
+  })
+
+  const res = await fastify.inject('/missing')
+  t.assert.strictEqual(res.statusCode, 404)
+  t.assert.deepStrictEqual(res.json(), { custom: true })
+})
+
+test('setNotFoundHandler snapshots hook arrays at registration time', async t => {
+  const fastify = Fastify()
+  const seen = []
+
+  const preValidationHooks = [async function () { seen.push('preValidation:1') }]
+  const preHandlerHooks = [async function () { seen.push('preHandler:1') }]
+
+  fastify.setNotFoundHandler(
+    { preValidation: preValidationHooks, preHandler: preHandlerHooks },
+    async (_req, reply) => {
+      return reply.code(404).send({ ok: true })
+    }
+  )
+
+  preValidationHooks.push(async function () { seen.push('preValidation:2') })
+  preHandlerHooks.push(async function () { seen.push('preHandler:2') })
+
+  const res = await fastify.inject('/missing')
+  t.assert.strictEqual(res.statusCode, 404)
+  t.assert.deepStrictEqual(seen, ['preValidation:1', 'preHandler:1'])
+})

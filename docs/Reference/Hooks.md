@@ -919,27 +919,30 @@ routes, or any other sort of modification.
 For example, a tracing package might do something like the following (which is,
 of course, a simplification). This would be in a file loaded in the
 initialization of the tracking package, in the typical "require instrumentation
-tools first" fashion.
+tools first" fashion. Call `instrumentFastify(tracer)` with your tracer before
+creating the Fastify instance.
 
 ```js
-const tracer = /* retrieved from elsewhere in the package */
 const dc = require('node:diagnostics_channel')
-const channel = dc.channel('fastify.initialization')
-const spans = new WeakMap()
 
-channel.subscribe(function ({ fastify }) {
-  fastify.addHook('onRequest', (request, reply, done) => {
-    const span = tracer.startSpan('fastify.request.handler')
-    spans.set(request, span)
-    done()
-  })
+module.exports = function instrumentFastify (tracer) {
+  const channel = dc.channel('fastify.initialization')
+  const spans = new WeakMap()
 
-  fastify.addHook('onResponse', (request, reply, done) => {
-    const span = spans.get(request)
-    span.finish()
-    done()
+  channel.subscribe(function ({ fastify }) {
+    fastify.addHook('onRequest', (request, reply, done) => {
+      const span = tracer.startSpan('fastify.request.handler')
+      spans.set(request, span)
+      done()
+    })
+
+    fastify.addHook('onResponse', (request, reply, done) => {
+      const span = spans.get(request)
+      span.finish()
+      done()
+    })
   })
-})
+}
 ```
 
 > ℹ️ Note:

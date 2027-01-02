@@ -1357,3 +1357,14 @@ test('getDecorator should bind the function returned by a getter once', async t 
   t.assert.strictEqual(fastify.getDecorator('method')(), fastify)
   t.assert.strictEqual(calls, 1)
 })
+
+test('hasDecorator/getDecorator do not report Object.prototype members', (t) => {
+  const fastify = Fastify()
+  for (const name of ['toString', 'valueOf', 'hasOwnProperty', 'isPrototypeOf', 'propertyIsEnumerable']) {
+    t.assert.strictEqual(fastify.hasDecorator(name), false)
+    t.assert.strictEqual(fastify.hasRequestDecorator(name), false)
+    t.assert.strictEqual(fastify.hasReplyDecorator(name), false)
+    t.assert.throws(() => fastify.getDecorator(name), { code: 'FST_ERR_DEC_UNDECLARED' })
+  }
+  t.assert.strictEqual(fastify.hasDecorator('nope'), false)
+})

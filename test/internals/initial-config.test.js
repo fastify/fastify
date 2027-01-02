@@ -42,6 +42,7 @@ test('without options passed to Fastify, initialConfig should expose default val
     requestIdHeader: false,
     http2SessionTimeout: 72000,
     exposeHeadRoutes: true,
+    allowErrorHandlerOverride: false,
     routerOptions: {
       allowUnsafeRegex: false,
       caseSensitive: true,
@@ -58,7 +59,7 @@ test('without options passed to Fastify, initialConfig should expose default val
 })
 
 test('Fastify.initialConfig should expose all options', t => {
-  t.plan(22)
+  t.plan(23)
 
   const serverFactory = (handler, opts) => {
     const server = http.createServer((req, res) => {
@@ -97,6 +98,7 @@ test('Fastify.initialConfig should expose all options', t => {
     serverFactory,
     requestIdHeader: 'request-id-alt',
     pluginTimeout: 20000,
+    allowErrorHandlerOverride: true,
     genReqId: function (req) {
       return reqId++
     },
@@ -128,6 +130,7 @@ test('Fastify.initialConfig should expose all options', t => {
   t.assert.strictEqual(fastify.initialConfig.onProtoPoisoning, 'remove')
   t.assert.strictEqual(fastify.initialConfig.requestIdHeader, 'request-id-alt')
   t.assert.strictEqual(fastify.initialConfig.pluginTimeout, 20000)
+  t.assert.strictEqual(fastify.initialConfig.allowErrorHandlerOverride, true)
 
   // obfuscated options:
   t.assert.strictEqual(fastify.initialConfig.serverFactory, undefined)
@@ -300,6 +303,7 @@ test('Should not have issues when passing stream options to Pino.js', (t, done) 
       requestIdHeader: false,
       http2SessionTimeout: 72000,
       exposeHeadRoutes: true,
+      allowErrorHandlerOverride: false,
       routerOptions: {
         allowUnsafeRegex: false,
         caseSensitive: true,
@@ -400,4 +404,24 @@ test('Should not mutate the options object outside Fastify', async t => {
   } catch (error) {
     t.assert.fail(error.message)
   }
+})
+
+test('allowErrorHandlerOverride should be validated and preserved in initialConfig', t => {
+  t.assert.strictEqual(Fastify().initialConfig.allowErrorHandlerOverride, false)
+  t.assert.strictEqual(Fastify({ allowErrorHandlerOverride: true }).initialConfig.allowErrorHandlerOverride, true)
+  t.assert.strictEqual(Fastify({ allowErrorHandlerOverride: false }).initialConfig.allowErrorHandlerOverride, false)
+
+  t.assert.throws(() => {
+    Fastify({ allowErrorHandlerOverride: 'invalid' })
+  }, {
+    code: 'FST_ERR_INIT_OPTS_INVALID',
+    message: 'Invalid initialization options: \'["must be boolean"]\''
+  })
+
+  const coerced = Fastify({ allowErrorHandlerOverride: 'false' })
+  t.assert.strictEqual(coerced.initialConfig.allowErrorHandlerOverride, false)
+  coerced.setErrorHandler(() => {})
+  t.assert.throws(() => coerced.setErrorHandler(() => {}), {
+    code: 'FST_ERR_ERROR_HANDLER_ALREADY_SET'
+  })
 })

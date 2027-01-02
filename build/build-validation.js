@@ -97,6 +97,7 @@ const schema = {
     requestIdHeader: { anyOf: [{ type: 'boolean' }, { type: 'string' }], default: defaultInitOptions.requestIdHeader },
     http2SessionTimeout: { type: 'integer', default: defaultInitOptions.http2SessionTimeout },
     exposeHeadRoutes: { type: 'boolean', default: defaultInitOptions.exposeHeadRoutes },
+    allowErrorHandlerOverride: { type: 'boolean', default: defaultInitOptions.allowErrorHandlerOverride },
     routerOptions: {
       type: 'object',
       additionalProperties: false,

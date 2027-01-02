@@ -970,7 +970,6 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
   options.logger = logger
   options.requestIdHeader = requestIdHeader
   options.clientErrorHandler = options.clientErrorHandler || defaultClientErrorHandler
-  options.allowErrorHandlerOverride = options.allowErrorHandlerOverride ?? defaultInitOptions.allowErrorHandlerOverride
 
   options.routerOptions = buildRouterOptions(options, {
     buildPrettyMeta: defaultBuildPrettyMeta,
@@ -988,8 +987,9 @@ function processOptions (options, defaultRoute, onBadUrl, onMaxParamLength) {
     options.routerOptions[key] = initialConfig.routerOptions[key]
   }
 
-  // exposeHeadRoutes have its default set from the validator
+  // exposeHeadRoutes and allowErrorHandlerOverride have their defaults set from the validator
   options.exposeHeadRoutes = initialConfig.exposeHeadRoutes
+  options.allowErrorHandlerOverride = initialConfig.allowErrorHandlerOverride
 
   // we need to set this before calling createServer
   options.http2SessionTimeout = initialConfig.http2SessionTimeout

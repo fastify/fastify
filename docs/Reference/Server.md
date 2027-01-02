@@ -2485,6 +2485,7 @@ The properties that can currently be exposed are:
 - pluginTimeout
 - requestIdHeader
 - http2SessionTimeout
+- allowErrorHandlerOverride
 - routerOptions
   - allowUnsafeRegex
   - buildPrettyMeta

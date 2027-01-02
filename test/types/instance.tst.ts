@@ -341,6 +341,7 @@ type InitialConfig = Readonly<{
   pluginTimeout?: number,
   requestIdHeader?: string | false,
   http2SessionTimeout?: number,
+  allowErrorHandlerOverride?: boolean,
   useSemicolonDelimiter?: boolean,
   routerOptions?: FastifyRouterOptions<RawServerDefault>
 }>
